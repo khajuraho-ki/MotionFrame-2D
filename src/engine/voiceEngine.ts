@@ -19,7 +19,6 @@ export interface SynthesizedVoiceResult {
   resolvedEmotion: ResolvedVoiceEmotion;
   resolvedLanguage: 'hi' | 'en';
   subtitleSegments: SubtitleSegment[];
-  usedOfflineFallback: boolean;
 }
 
 export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
@@ -436,25 +435,22 @@ function getEmotionAudioProfile(
   }
 }
 
-async function fetchPhraseTtsBytes(text: string, lang: 'hi' | 'en'): Promise<ArrayBuffer | null> {
+async function fetchPhraseTtsBytes(text: string, lang: 'hi' | 'en'): Promise<ArrayBuffer> {
   const key = `${lang}:${text}`;
   const cached = ttsByteCache.get(key);
   if (cached) return cached.slice(0);
 
-  try {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang }),
-    });
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength === 0) return null;
-    ttsByteCache.set(key, buf.slice(0));
-    return buf;
-  } catch {
-    return null;
+  // Piper runs locally in the browser. The selected voice model is downloaded
+  // once and cached in the browser's Origin Private File System (OPFS).
+  const tts = await import('@realtimex/piper-tts-web');
+  const voiceId = lang === 'hi' ? 'hi_IN-pratham-medium' : 'en_US-lessac-medium';
+  const wav = await tts.predict({ text, voiceId });
+  const bytes = await wav.arrayBuffer();
+  if (bytes.byteLength === 0) {
+    throw new Error('The local voice engine returned an empty audio file.');
   }
+  ttsByteCache.set(key, bytes.slice(0));
+  return bytes;
 }
 
 function createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
@@ -527,41 +523,6 @@ function createLaughBurstBuffer(ctx: BaseAudioContext, pitchFactor: number): Aud
   return buf;
 }
 
-function createOfflineSpeechFallbackBuffer(
-  ctx: BaseAudioContext,
-  text: string,
-  emotion: ResolvedVoiceEmotion,
-  pitchFactor: number
-): AudioBuffer {
-  const sr = ctx.sampleRate;
-  const words = Math.max(1, text.split(/\s+/).length);
-  const dur = Math.min(3.5, Math.max(0.7, words * 0.32));
-  const buf = ctx.createBuffer(1, Math.floor(sr * dur), sr);
-  const ch = buf.getChannelData(0);
-  const baseF0 = 155 * pitchFactor;
-  const syllables = Math.max(2, Math.round(words * 1.6));
-
-  for (let i = 0; i < ch.length; i++) {
-    const t = i / sr;
-    const pos = (t / dur) * syllables;
-    const local = pos - Math.floor(pos);
-    const env = Math.sin(local * Math.PI);
-    const emotionBend =
-      emotion === 'crying' || emotion === 'sad'
-        ? -25 * (t / dur)
-        : emotion === 'happy' || emotion === 'laughing'
-          ? 28 * Math.sin(pos * Math.PI)
-          : 0;
-    const f0 = baseF0 + emotionBend + Math.sin(2 * Math.PI * 3.5 * t) * 8;
-    const sig =
-      Math.sin(2 * Math.PI * f0 * t) * 0.5 +
-      Math.sin(2 * Math.PI * f0 * 2 * t) * 0.3 +
-      Math.sin(2 * Math.PI * f0 * 3 * t) * 0.15;
-    ch[i] = sig * env * 0.22;
-  }
-  return buf;
-}
-
 function trimBufferSilence(ctx: BaseAudioContext, input: AudioBuffer): AudioBuffer {
   const ch = input.getChannelData(0);
   const threshold = 0.008;
@@ -610,35 +571,26 @@ export async function synthesizeEmotionalVoiceBuffer(
   const decodeCtx = new AudioCtx();
   const sampleRate = decodeCtx.sampleRate;
 
-  let usedOfflineFallback = false;
   const decodedPhrases: { buffer: AudioBuffer; phrase: PhraseSpec }[] = [];
 
   try {
     for (const phrase of phrases) {
-      const mp3Bytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage);
-      if (mp3Bytes) {
-        try {
-          const rawDecoded = await decodeCtx.decodeAudioData(mp3Bytes);
-          const trimmed = trimBufferSilence(decodeCtx, rawDecoded);
-          decodedPhrases.push({ buffer: trimmed, phrase });
-          continue;
-        } catch {
-          // Fall through to fallback buffer
-        }
-      }
-      usedOfflineFallback = true;
-      decodedPhrases.push({
-        buffer: createOfflineSpeechFallbackBuffer(
-          decodeCtx,
-          phrase.text,
-          resolvedEmotion,
-          Math.pow(2, totalSemitones / 12)
-        ),
-        phrase,
-      });
+      const wavBytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage);
+      const rawDecoded = await decodeCtx.decodeAudioData(wavBytes.slice(0));
+      const trimmed = trimBufferSilence(decodeCtx, rawDecoded);
+      decodedPhrases.push({ buffer: trimmed, phrase });
     }
-  } finally {
+  } catch (error) {
     await decodeCtx.close().catch(() => {});
+    throw new Error(
+      error instanceof Error
+        ? `Local voice generation failed: ${error.message}`
+        : 'Local voice generation failed. Please retry after the voice model has downloaded.'
+    );
+  } finally {
+    if (decodeCtx.state !== 'closed') {
+      await decodeCtx.close().catch(() => {});
+    }
   }
 
   // Schedule exact phrase start/end times
@@ -843,7 +795,6 @@ export async function synthesizeEmotionalVoiceBuffer(
     resolvedEmotion,
     resolvedLanguage,
     subtitleSegments,
-    usedOfflineFallback,
   };
 }
 
