@@ -1,0 +1,6 @@
+{
+  "name": "MotionFrame",
+  "description": "Prompt-driven 2D animation video studio to create scenes, animate characters with text prompts, and download ready-to-share videos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

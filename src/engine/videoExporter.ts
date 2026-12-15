@@ -1,0 +1,228 @@
+import type { AnimationScene, AspectRatio } from '../types/animation';
+import { renderSceneFrame } from './renderer2d';
+import { synthesizeEmotionalVoiceBuffer } from './voiceEngine';
+
+export interface ExportResult {
+  blob: Blob;
+  url: string;
+  extension: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  duration: number;
+  hasAudio: boolean;
+}
+
+export function getResolutionForAspectRatio(aspectRatio: AspectRatio): { width: number; height: number } {
+  switch (aspectRatio) {
+    case '9:16':
+      return { width: 720, height: 1280 };
+    case '1:1':
+      return { width: 1080, height: 1080 };
+    case '16:9':
+    default:
+      return { width: 1280, height: 720 };
+  }
+}
+
+function pickSupportedMimeType(withAudio: boolean): { mimeType: string; extension: string } {
+  const candidates = withAudio
+    ? [
+        { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+        { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
+        { mimeType: 'video/webm', extension: 'webm' },
+        { mimeType: 'video/mp4', extension: 'mp4' },
+      ]
+    : [
+        { mimeType: 'video/webm;codecs=vp9', extension: 'webm' },
+        { mimeType: 'video/webm;codecs=vp8', extension: 'webm' },
+        { mimeType: 'video/webm', extension: 'webm' },
+        { mimeType: 'video/mp4;codecs=avc1.42E01E', extension: 'mp4' },
+        { mimeType: 'video/mp4', extension: 'mp4' },
+      ];
+
+  for (const c of candidates) {
+    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mimeType)) {
+      return c;
+    }
+  }
+  return { mimeType: 'video/webm', extension: 'webm' };
+}
+
+export async function exportSceneToVideo(
+  scene: AnimationScene,
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal
+): Promise<ExportResult> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Video recording is not supported in this browser.');
+  }
+
+  let voiceAudioBuffer: AudioBuffer | null = null;
+  if (scene.voiceover?.enabled && scene.voiceover.text.trim()) {
+    onProgress(2);
+    const synthesized = await synthesizeEmotionalVoiceBuffer(scene.voiceover, scene);
+    if (signal?.aborted) {
+      throw new Error('Export cancelled.');
+    }
+    if (synthesized) {
+      voiceAudioBuffer = synthesized.buffer;
+    }
+  }
+
+  const exportDuration = voiceAudioBuffer
+    ? Math.max(scene.duration, Math.min(15, Math.ceil(voiceAudioBuffer.duration + 0.3)))
+    : scene.duration;
+
+  return new Promise((resolve, reject) => {
+    const { width, height } = getResolutionForAspectRatio(scene.aspectRatio);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) {
+      reject(new Error('Unable to initialize offscreen 2D canvas.'));
+      return;
+    }
+
+    const fps = scene.fps || 60;
+    const hasAudio = Boolean(voiceAudioBuffer);
+    const { mimeType, extension } = pickSupportedMimeType(hasAudio);
+
+    renderSceneFrame(ctx, scene, 0, width, height, null);
+
+    const canvasStream = canvas.captureStream(fps);
+    const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+    let audioCtx: AudioContext | null = null;
+    let audioSource: AudioBufferSourceNode | null = null;
+
+    if (voiceAudioBuffer) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      audioCtx = new AudioCtx();
+      const dest = audioCtx.createMediaStreamDestination();
+      audioSource = audioCtx.createBufferSource();
+      audioSource.buffer = voiceAudioBuffer;
+      audioSource.connect(dest);
+      dest.stream.getAudioTracks().forEach((track) => combinedTracks.push(track));
+    }
+
+    const stream = new MediaStream(combinedTracks);
+    const chunks: BlobPart[] = [];
+
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 6_000_000,
+        ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
+      });
+    } catch {
+      recorder = new MediaRecorder(stream);
+    }
+
+    let rafId = 0;
+    let settled = false;
+
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      try {
+        audioSource?.stop();
+      } catch {
+        // Ignore if already stopped
+      }
+      audioCtx?.close().catch(() => {});
+      stream.getTracks().forEach((t) => t.stop());
+      canvasStream.getTracks().forEach((t) => t.stop());
+    };
+
+    if (signal) {
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            if (recorder.state !== 'inactive') {
+              recorder.stop();
+            }
+            reject(new Error('Export cancelled.'));
+          }
+        },
+        { once: true }
+      );
+    }
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        chunks.push(e.data);
+      }
+    };
+
+    recorder.onerror = () => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('Video encoding encountered an error.'));
+      }
+    };
+
+    recorder.onstop = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      if (blob.size === 0) {
+        reject(new Error('Recorded video was empty. Please try again.'));
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      onProgress(100);
+      resolve({
+        blob,
+        url,
+        extension,
+        mimeType: recorder.mimeType || mimeType,
+        width,
+        height,
+        duration: exportDuration,
+        hasAudio,
+      });
+    };
+
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    recorder.start(100);
+    audioSource?.start(0);
+
+    const durationMs = exportDuration * 1000;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      if (settled) return;
+      const elapsedMs = now - startTime;
+      const normalized = Math.min(1, elapsedMs / durationMs);
+
+      renderSceneFrame(ctx, scene, normalized, width, height, null);
+      onProgress(Math.min(99, Math.max(hasAudio ? 5 : 0, Math.round(normalized * 100))));
+
+      if (normalized >= 1) {
+        setTimeout(() => {
+          if (!settled && recorder.state !== 'inactive') {
+            recorder.stop();
+          }
+        }, 180);
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+  });
+}
