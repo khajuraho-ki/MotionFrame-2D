@@ -529,6 +529,8 @@ export default function App() {
       if (res) {
         playSynthesizedBuffer(res, voiceover, 0);
       }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Local voice generation failed. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
@@ -554,6 +556,8 @@ export default function App() {
       if (res) {
         playSynthesizedBuffer(res, voiceover, 0);
       }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not create the voice audio. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
@@ -574,6 +578,8 @@ export default function App() {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not download the voice audio. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
