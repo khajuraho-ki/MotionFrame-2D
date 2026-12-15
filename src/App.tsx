@@ -9,7 +9,6 @@ import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
 import {
   audioBufferToWavBlob,
-  speakWithBrowserFallback,
   synthesizeEmotionalVoiceBuffer,
   type SynthesizedVoiceResult,
 } from './engine/voiceEngine';
@@ -367,17 +366,6 @@ export default function App() {
     (result: SynthesizedVoiceResult, cfg: VoiceTrackConfig, offsetSec = 0) => {
       stopActiveVoice();
       if (offsetSec >= result.durationSec) return;
-
-      if (result.usedOfflineFallback) {
-        setIsVoicePlaying(true);
-        speakWithBrowserFallback(
-          cfg.text,
-          result.resolvedEmotion,
-          cfg.character,
-          result.resolvedLanguage
-        );
-        return;
-      }
 
       const AudioCtx =
         window.AudioContext ||
