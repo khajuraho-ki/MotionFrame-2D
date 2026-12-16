@@ -6,12 +6,14 @@ export interface VideoExportSettings {
   resolution: 720 | 1080 | 1440;
   fps: 24 | 30 | 60;
   quality: 'standard' | 'high' | 'ultra';
+  musicVolume: number;
 }
 
 export const DEFAULT_EXPORT_SETTINGS: VideoExportSettings = {
   resolution: 1080,
   fps: 30,
   quality: 'high',
+  musicVolume: 0.25,
 };
 
 export interface ExportResult {
@@ -67,7 +69,8 @@ export async function exportSceneToVideo(
   scene: AnimationScene,
   onProgress: (percent: number) => void,
   signal?: AbortSignal,
-  settings: VideoExportSettings = DEFAULT_EXPORT_SETTINGS
+  settings: VideoExportSettings = DEFAULT_EXPORT_SETTINGS,
+  backgroundAudioBuffer?: AudioBuffer | null
 ): Promise<ExportResult> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video recording is not supported in this browser.');
@@ -85,9 +88,10 @@ export async function exportSceneToVideo(
     }
   }
 
-  const exportDuration = voiceAudioBuffer
-    ? Math.max(scene.duration, Math.ceil(voiceAudioBuffer.duration + 0.3))
-    : scene.duration;
+  const exportDuration = Math.max(
+    scene.duration,
+    voiceAudioBuffer ? Math.ceil(voiceAudioBuffer.duration + 0.3) : 0
+  );
 
   return new Promise((resolve, reject) => {
     const edge = settings.resolution;
@@ -110,7 +114,7 @@ export async function exportSceneToVideo(
 
     const fps = settings.fps;
     const bitrates = { standard: 4_000_000, high: 8_000_000, ultra: 14_000_000 } as const;
-    const hasAudio = Boolean(voiceAudioBuffer);
+    const hasAudio = Boolean(voiceAudioBuffer || backgroundAudioBuffer);
     const { mimeType, extension } = pickSupportedMimeType(hasAudio);
 
     renderSceneFrame(ctx, exportScene, 0, width, height, null);
@@ -120,16 +124,28 @@ export async function exportSceneToVideo(
 
     let audioCtx: AudioContext | null = null;
     let audioSource: AudioBufferSourceNode | null = null;
+    let musicSource: AudioBufferSourceNode | null = null;
 
-    if (voiceAudioBuffer) {
+    if (hasAudio) {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       audioCtx = new AudioCtx();
       const dest = audioCtx.createMediaStreamDestination();
-      audioSource = audioCtx.createBufferSource();
-      audioSource.buffer = voiceAudioBuffer;
-      audioSource.connect(dest);
+      if (voiceAudioBuffer) {
+        audioSource = audioCtx.createBufferSource();
+        audioSource.buffer = voiceAudioBuffer;
+        audioSource.connect(dest);
+      }
+      if (backgroundAudioBuffer) {
+        musicSource = audioCtx.createBufferSource();
+        musicSource.buffer = backgroundAudioBuffer;
+        musicSource.loop = true;
+        const musicGain = audioCtx.createGain();
+        musicGain.gain.value = Math.max(0, Math.min(1, settings.musicVolume));
+        musicSource.connect(musicGain);
+        musicGain.connect(dest);
+      }
       dest.stream.getAudioTracks().forEach((track) => combinedTracks.push(track));
     }
 
@@ -154,6 +170,7 @@ export async function exportSceneToVideo(
       if (rafId) cancelAnimationFrame(rafId);
       try {
         audioSource?.stop();
+        musicSource?.stop();
       } catch {
         // Ignore if already stopped
       }
@@ -226,6 +243,7 @@ export async function exportSceneToVideo(
 
     recorder.start(100);
     audioSource?.start(0);
+    musicSource?.start(0);
 
     const durationMs = exportDuration * 1000;
     const startTime = performance.now();
