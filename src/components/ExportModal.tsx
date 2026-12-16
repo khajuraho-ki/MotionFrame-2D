@@ -23,6 +23,9 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState<ExportResult | null>(null);
   const [settings, setSettings] = useState<VideoExportSettings>(DEFAULT_EXPORT_SETTINGS);
+  const [backgroundAudio, setBackgroundAudio] = useState<AudioBuffer | null>(null);
+  const [musicFileName, setMusicFileName] = useState('');
+  const [musicError, setMusicError] = useState('');
   const [runId, setRunId] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -38,7 +41,7 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
       return null;
     });
 
-    exportSceneToVideo(scene, (pct) => setProgress(pct), controller.signal, settings)
+    exportSceneToVideo(scene, (pct) => setProgress(pct), controller.signal, settings, backgroundAudio)
       .then((res) => {
         if (!controller.signal.aborted) {
           setResult(res);
@@ -52,7 +55,7 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
       });
 
     return () => controller.abort();
-  }, [isOpen, runId, scene, settings]);
+  }, [isOpen, runId, scene, settings, backgroundAudio]);
 
   useEffect(() => () => {
     if (result?.url) URL.revokeObjectURL(result.url);
@@ -75,6 +78,23 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
   const fileSizeMb = result ? (result.blob.size / (1024 * 1024)).toFixed(2) : '0.00';
   const updateSettings = <K extends keyof VideoExportSettings,>(key: K, value: VideoExportSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
+
+  const handleMusicUpload = async (file?: File) => {
+    if (!file) return;
+    setMusicError('');
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const audioContext = new AudioCtx();
+      const decoded = await audioContext.decodeAudioData(await file.arrayBuffer());
+      await audioContext.close();
+      setBackgroundAudio(decoded);
+      setMusicFileName(file.name);
+    } catch {
+      setBackgroundAudio(null);
+      setMusicFileName('');
+      setMusicError('This audio file could not be decoded. Try MP3, WAV, or M4A.');
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
@@ -113,10 +133,18 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
                   </select>
                 </label>
               </div>
+              <div className="rounded-lg border border-white/8 bg-white/[0.03] p-3">
+                <div className="mb-2 text-xs font-medium text-slate-200">Background music · optional</div>
+                <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" onChange={(e) => void handleMusicUpload(e.target.files?.[0])} className="block w-full text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-white/15" />
+                {musicFileName && <div className="mt-2 truncate text-xs text-emerald-400">Added: {musicFileName}</div>}
+                {musicError && <p className="mt-2 text-xs text-rose-400">{musicError}</p>}
+                {backgroundAudio && <label className="mt-3 block"><span className={labelClass}>Music volume · {Math.round(settings.musicVolume * 100)}%</span><input type="range" min="0" max="1" step="0.05" value={settings.musicVolume} onChange={(e) => updateSettings('musicVolume', Number(e.target.value))} className="w-full accent-[#FF5A36]" /></label>}
+                {backgroundAudio && <button type="button" onClick={() => { setBackgroundAudio(null); setMusicFileName(''); }} className="mt-2 text-xs text-slate-400 underline hover:text-white">Remove music track</button>}
+              </div>
               <div className="rounded-lg border border-white/8 bg-white/[0.03] p-3 text-xs text-slate-400">
                 <div className="flex justify-between"><span>Aspect ratio</span><span className="font-mono text-slate-200">{scene.aspectRatio}</span></div>
                 <div className="mt-2 flex justify-between"><span>Animation length</span><span className="font-mono text-slate-200">{scene.duration}s{scene.voiceover?.enabled && scene.voiceover.text.trim() ? ' + full voiceover' : ''}</span></div>
-                <div className="mt-2 flex justify-between"><span>Audio</span><span className="text-slate-200">{scene.voiceover?.enabled && scene.voiceover.text.trim() ? 'Voiceover included' : 'No voice track'}</span></div>
+                <div className="mt-2 flex justify-between"><span>Audio</span><span className="text-slate-200">{scene.voiceover?.enabled && scene.voiceover.text.trim() ? 'Voiceover included' : 'No voice track'}{backgroundAudio ? ' + background music' : ''}</span></div>
                 <p className="mt-3 border-t border-white/8 pt-3">Export runs locally in your browser. No paid API or subscription is required. Format is selected based on browser recording support (usually WebM).</p>
               </div>
               <div className="flex justify-end gap-3">
@@ -152,7 +180,7 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
           {status === 'ready' && result && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                <div className="flex items-center gap-2 text-emerald-400"><CheckCircle2 className="h-4 w-4" /><span className="font-medium">{result.hasAudio ? 'Video + voiceover ready' : 'Video ready to download'}</span></div>
+                <div className="flex items-center gap-2 text-emerald-400"><CheckCircle2 className="h-4 w-4" /><span className="font-medium">{result.hasAudio ? 'Video + audio ready' : 'Video ready to download'}</span></div>
                 <span className="font-mono-tabular">{result.width}×{result.height} · {result.fps} FPS · {result.duration}s · {fileSizeMb} MB · {result.extension.toUpperCase()}</span>
               </div>
               <div className="overflow-hidden rounded-lg border border-white/10 bg-black">
