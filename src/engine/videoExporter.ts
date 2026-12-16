@@ -75,7 +75,7 @@ export async function exportSceneToVideo(
     : scene.duration;
 
   return new Promise((resolve, reject) => {
-    const base = getResolutionForAspectRatio(scene.aspectRatio);\n    const scale = settings.resolution / 720;\n    const width = Math.round(base.width * scale);\n    const height = Math.round(base.height * scale);\n    const exportScene = exportDuration === scene.duration ? scene : { ...scene, duration: exportDuration };
+    const edge = settings.resolution;\n    const dimensions = scene.aspectRatio === '9:16'\n      ? { width: edge, height: Math.round(edge * 16 / 9) }\n      : scene.aspectRatio === '1:1'\n        ? { width: edge, height: edge }\n        : { width: Math.round(edge * 16 / 9), height: edge };\n    const { width, height } = dimensions;\n    const exportScene = exportDuration === scene.duration ? scene : { ...scene, duration: exportDuration };
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
