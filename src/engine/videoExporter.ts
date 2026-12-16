@@ -23,6 +23,8 @@ export interface ExportResult {
   height: number;
   duration: number;
   hasAudio: boolean;
+  fps: number;
+  quality: string;
 }
 
 export function getResolutionForAspectRatio(aspectRatio: AspectRatio): { width: number; height: number } {
@@ -64,7 +66,8 @@ function pickSupportedMimeType(withAudio: boolean): { mimeType: string; extensio
 export async function exportSceneToVideo(
   scene: AnimationScene,
   onProgress: (percent: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  settings: VideoExportSettings = DEFAULT_EXPORT_SETTINGS
 ): Promise<ExportResult> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video recording is not supported in this browser.');
@@ -110,7 +113,7 @@ export async function exportSceneToVideo(
     const hasAudio = Boolean(voiceAudioBuffer);
     const { mimeType, extension } = pickSupportedMimeType(hasAudio);
 
-    renderSceneFrame(ctx, scene, 0, width, height, null);
+    renderSceneFrame(ctx, exportScene, 0, width, height, null);
 
     const canvasStream = canvas.captureStream(fps);
     const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
@@ -206,12 +209,14 @@ export async function exportSceneToVideo(
       resolve({
         blob,
         url,
-        extension,
-        mimeType: recorder.mimeType || mimeType,
+        extension: actualExtension,
+        mimeType: actualMimeType,
         width,
         height,
         duration: exportDuration,
         hasAudio,
+        fps,
+        quality: settings.quality,
       });
     };
 
