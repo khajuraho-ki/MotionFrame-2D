@@ -499,6 +499,14 @@ async function fetchPhraseTtsBytes(
   let wav: Blob;
   try {
     wav = await tts.predict({ text, voiceId });
+  } catch (error) {
+    // Do not keep a rejected singleton: the user must be able to retry after
+    // a network interruption or an incomplete first model download.
+    if (activePiperVoiceId === voiceId) {
+      tts.TtsSession._instance = null;
+      activePiperVoiceId = null;
+    }
+    throw error;
   } finally {
     window.fetch = originalFetch;
   }
