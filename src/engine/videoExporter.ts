@@ -142,7 +142,8 @@ export async function exportSceneToVideo(
         musicSource.buffer = backgroundAudioBuffer;
         musicSource.loop = true;
         const musicGain = audioCtx.createGain();
-        musicGain.gain.value = Math.max(0, Math.min(1, settings.musicVolume));
+        musicGain.gain.setValueAtTime(Math.max(0, Math.min(1, settings.musicVolume)), audioCtx.currentTime);
+        musicGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + exportDuration);
         musicSource.connect(musicGain);
         musicGain.connect(dest);
       }
