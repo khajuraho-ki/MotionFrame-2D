@@ -35,7 +35,10 @@ export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
 };
 
 const ttsByteCache = new Map<string, ArrayBuffer>();
-let activePiperVoiceId: string | null = null;
+let activePiperSession: {
+  voiceId: string;
+  session: { predict(text: string): Promise<Blob> };
+} | null = null;
 
 export function detectVoiceLanguage(
   text: string,
@@ -463,15 +466,22 @@ async function fetchPhraseTtsBytes(
   modelPaths['hi_IN-priyamvada-medium'] =
     'hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx';
 
-  // TtsSession is a singleton. Reset it only when switching voice models so
-  // the next phrase initializes the correct ONNX model; OPFS keeps downloads.
-  if (activePiperVoiceId !== voiceId) {
-    tts.TtsSession._instance = null;
-    activePiperVoiceId = voiceId;
+  // Use an explicit TtsSession instead of the package-level predict() helper.
+  // The helper creates a default CDN-only session; auto enables its local/WASM
+  // fallback when a CDN asset cannot be reached from GitHub Pages.
+  if (!activePiperSession || activePiperSession.voiceId !== voiceId) {
+    activePiperSession = {
+      voiceId,
+      session: new tts.TtsSession({
+        voiceId,
+        allowLocalModels: true,
+        fallbackStrategy: 'auto',
+      }),
+    };
   }
 
-  // The library's default mirror does not yet list Hindi files. Route only
-  // the official Hindi Piper model requests to the canonical rhasspy repository.
+  // Piper's default mirror does not yet list Hindi files. Route only
+  // the official Hindi model requests to the canonical rhasspy repository.
   const originalFetch = window.fetch;
   const boundFetch = originalFetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -498,13 +508,10 @@ async function fetchPhraseTtsBytes(
 
   let wav: Blob;
   try {
-    wav = await tts.predict({ text, voiceId });
+    wav = await activePiperSession.session.predict(text);
   } catch (error) {
-    // Do not keep a rejected singleton: the user must be able to retry after
-    // a network interruption or an incomplete first model download.
-    if (activePiperVoiceId === voiceId) {
-      tts.TtsSession._instance = null;
-      activePiperVoiceId = null;
+    if (activePiperSession?.voiceId === voiceId) {
+      activePiperSession = null;
     }
     throw error;
   } finally {
