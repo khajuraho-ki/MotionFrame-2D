@@ -73,7 +73,7 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
   const safeSlug = scene.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'animation';
   const fileName = `motionframe-${safeSlug}.${result?.extension || 'webm'}`;
   const fileSizeMb = result ? (result.blob.size / (1024 * 1024)).toFixed(2) : '0.00';
-  const updateSettings = <K extends keyof VideoExportSettings>(key: K, value: VideoExportSettings[K]) =>
+  const updateSettings = <K extends keyof VideoExportSettings,>(key: K, value: VideoExportSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
 
   return (
@@ -135,7 +135,7 @@ export function ExportModal({ scene, isOpen, onClose }: ExportModalProps) {
                 <div className="mb-2 flex justify-between text-xs text-slate-400 font-mono-tabular"><span>Encoding video</span><span>{progress}%</span></div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full bg-[#FF5A36] transition-all duration-150" style={{ width: `${progress}%` }} /></div>
               </div>
-              <button type="button" onClick={() => abortRef.current?.abort()} className="mt-6 rounded-lg border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/5">Cancel export</button>
+              <button type="button" onClick={() => { abortRef.current?.abort(); setRunId(0); setStatus('idle'); }} className="mt-6 rounded-lg border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/5">Cancel export</button>
             </div>
           )}
 
