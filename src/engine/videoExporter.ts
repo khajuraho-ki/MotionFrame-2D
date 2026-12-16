@@ -2,7 +2,7 @@ import type { AnimationScene, AspectRatio } from '../types/animation';
 import { renderSceneFrame } from './renderer2d';
 import { synthesizeEmotionalVoiceBuffer } from './voiceEngine';
 
-export interface ExportResult {
+export interface VideoExportSettings {\n  resolution: 720 | 1080 | 1440;\n  fps: 24 | 30 | 60;\n  quality: 'standard' | 'high' | 'ultra';\n}\n\nexport const DEFAULT_EXPORT_SETTINGS: VideoExportSettings = {\n  resolution: 1080,\n  fps: 30,\n  quality: 'high',\n};\n\nexport interface ExportResult {
   blob: Blob;
   url: string;
   extension: string;
@@ -71,11 +71,11 @@ export async function exportSceneToVideo(
   }
 
   const exportDuration = voiceAudioBuffer
-    ? Math.max(scene.duration, Math.min(15, Math.ceil(voiceAudioBuffer.duration + 0.3)))
+    ? Math.max(scene.duration, Math.ceil(voiceAudioBuffer.duration + 0.3))
     : scene.duration;
 
   return new Promise((resolve, reject) => {
-    const { width, height } = getResolutionForAspectRatio(scene.aspectRatio);
+    const base = getResolutionForAspectRatio(scene.aspectRatio);\n    const scale = settings.resolution / 720;\n    const width = Math.round(base.width * scale);\n    const height = Math.round(base.height * scale);\n    const exportScene = exportDuration === scene.duration ? scene : { ...scene, duration: exportDuration };
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -86,7 +86,7 @@ export async function exportSceneToVideo(
       return;
     }
 
-    const fps = scene.fps || 60;
+    const fps = settings.fps;\n    const bitrates = { standard: 4_000_000, high: 8_000_000, ultra: 14_000_000 } as const;
     const hasAudio = Boolean(voiceAudioBuffer);
     const { mimeType, extension } = pickSupportedMimeType(hasAudio);
 
@@ -117,7 +117,7 @@ export async function exportSceneToVideo(
     try {
       recorder = new MediaRecorder(stream, {
         mimeType,
-        videoBitsPerSecond: 6_000_000,
+        videoBitsPerSecond: bitrates[settings.quality],
         ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
       });
     } catch {
@@ -174,7 +174,7 @@ export async function exportSceneToVideo(
       if (settled) return;
       settled = true;
       cleanup();
-      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      const actualMimeType = recorder.mimeType || mimeType;\n      const actualExtension = actualMimeType.toLowerCase().includes('mp4') ? 'mp4' : 'webm';\n      const blob = new Blob(chunks, { type: actualMimeType });
       if (blob.size === 0) {
         reject(new Error('Recorded video was empty. Please try again.'));
         return;
@@ -208,7 +208,7 @@ export async function exportSceneToVideo(
       const elapsedMs = now - startTime;
       const normalized = Math.min(1, elapsedMs / durationMs);
 
-      renderSceneFrame(ctx, scene, normalized, width, height, null);
+      renderSceneFrame(ctx, exportScene, normalized, width, height, null);
       onProgress(Math.min(99, Math.max(hasAudio ? 5 : 0, Math.round(normalized * 100))));
 
       if (normalized >= 1) {
