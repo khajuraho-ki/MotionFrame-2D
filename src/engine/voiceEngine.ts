@@ -470,7 +470,38 @@ async function fetchPhraseTtsBytes(
     activePiperVoiceId = voiceId;
   }
 
-  const wav = await tts.predict({ text, voiceId });
+  // The library's default mirror does not yet list Hindi files. Route only
+  // the official Hindi Piper model requests to the canonical rhasspy repository.
+  const originalFetch = window.fetch;
+  const boundFetch = originalFetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const requestUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    const mirrorPrefix =
+      'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/hi/hi_IN/';
+    if (requestUrl.startsWith(mirrorPrefix)) {
+      const officialUrl = requestUrl.replace(
+        'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/',
+        'https://huggingface.co/rhasspy/piper-voices/resolve/main/'
+      );
+      if (input instanceof Request) {
+        return boundFetch(new Request(officialUrl, input), init);
+      }
+      return boundFetch(officialUrl, init);
+    }
+    return boundFetch(input, init);
+  }) as typeof window.fetch;
+
+  let wav: Blob;
+  try {
+    wav = await tts.predict({ text, voiceId });
+  } finally {
+    window.fetch = originalFetch;
+  }
   const bytes = await wav.arrayBuffer();
   if (bytes.byteLength < 44) {
     throw new Error('The local voice engine returned an invalid WAV file.');
