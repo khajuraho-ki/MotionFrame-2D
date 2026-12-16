@@ -35,6 +35,7 @@ export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
 };
 
 const ttsByteCache = new Map<string, ArrayBuffer>();
+let activePiperVoiceId: string | null = null;
 
 export function detectVoiceLanguage(
   text: string,
@@ -435,19 +436,44 @@ function getEmotionAudioProfile(
   }
 }
 
-async function fetchPhraseTtsBytes(text: string, lang: 'hi' | 'en'): Promise<ArrayBuffer> {
-  const key = `${lang}:${text}`;
+async function fetchPhraseTtsBytes(
+  text: string,
+  lang: 'hi' | 'en',
+  character: VoiceCharacter
+): Promise<ArrayBuffer> {
+  // Use distinct male/female neural voices where available.
+  const voiceId =
+    lang === 'hi'
+      ? character === 'female'
+        ? 'hi_IN-priyamvada-medium'
+        : 'hi_IN-pratham-medium'
+      : character === 'female'
+        ? 'en_US-hfc_female-medium'
+        : 'en_US-hfc_male-medium';
+  const key = `${voiceId}:${text}`;
   const cached = ttsByteCache.get(key);
   if (cached) return cached.slice(0);
 
-  // Piper runs locally in the browser. The selected voice model is downloaded
-  // once and cached in the browser's Origin Private File System (OPFS).
+  // Piper's bundled voice catalog predates its Hindi models, so register the
+  // official Hindi model paths before initializing the local browser runtime.
   const tts = await import('@realtimex/piper-tts-web');
-  const voiceId = lang === 'hi' ? 'hi_IN-pratham-medium' : 'en_US-lessac-medium';
+  const modelPaths = tts.PATH_MAP as Record<string, string>;
+  modelPaths['hi_IN-pratham-medium'] =
+    'hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx';
+  modelPaths['hi_IN-priyamvada-medium'] =
+    'hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx';
+
+  // TtsSession is a singleton. Reset it only when switching voice models so
+  // the next phrase initializes the correct ONNX model; OPFS keeps downloads.
+  if (activePiperVoiceId !== voiceId) {
+    tts.TtsSession._instance = null;
+    activePiperVoiceId = voiceId;
+  }
+
   const wav = await tts.predict({ text, voiceId });
   const bytes = await wav.arrayBuffer();
-  if (bytes.byteLength === 0) {
-    throw new Error('The local voice engine returned an empty audio file.');
+  if (bytes.byteLength < 44) {
+    throw new Error('The local voice engine returned an invalid WAV file.');
   }
   ttsByteCache.set(key, bytes.slice(0));
   return bytes;
@@ -575,7 +601,7 @@ export async function synthesizeEmotionalVoiceBuffer(
 
   try {
     for (const phrase of phrases) {
-      const wavBytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage);
+      const wavBytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage, config.character);
       const rawDecoded = await decodeCtx.decodeAudioData(wavBytes.slice(0));
       const trimmed = trimBufferSilence(decodeCtx, rawDecoded);
       decodedPhrases.push({ buffer: trimmed, phrase });
