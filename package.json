@@ -22,7 +22,8 @@
     "express": "^4.21.2",
     "dotenv": "^17.2.3",
     "motion": "^12.23.24",
-    "@realtimex/piper-tts-web": "^1.1.1"
+    "@realtimex/piper-tts-web": "^1.1.1",
+    "onnxruntime-web": "^1.22.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
