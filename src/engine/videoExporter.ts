@@ -2,7 +2,19 @@ import type { AnimationScene, AspectRatio } from '../types/animation';
 import { renderSceneFrame } from './renderer2d';
 import { synthesizeEmotionalVoiceBuffer } from './voiceEngine';
 
-export interface VideoExportSettings {\n  resolution: 720 | 1080 | 1440;\n  fps: 24 | 30 | 60;\n  quality: 'standard' | 'high' | 'ultra';\n}\n\nexport const DEFAULT_EXPORT_SETTINGS: VideoExportSettings = {\n  resolution: 1080,\n  fps: 30,\n  quality: 'high',\n};\n\nexport interface ExportResult {
+export interface VideoExportSettings {
+  resolution: 720 | 1080 | 1440;
+  fps: 24 | 30 | 60;
+  quality: 'standard' | 'high' | 'ultra';
+}
+
+export const DEFAULT_EXPORT_SETTINGS: VideoExportSettings = {
+  resolution: 1080,
+  fps: 30,
+  quality: 'high',
+};
+
+export interface ExportResult {
   blob: Blob;
   url: string;
   extension: string;
@@ -75,7 +87,14 @@ export async function exportSceneToVideo(
     : scene.duration;
 
   return new Promise((resolve, reject) => {
-    const edge = settings.resolution;\n    const dimensions = scene.aspectRatio === '9:16'\n      ? { width: edge, height: Math.round(edge * 16 / 9) }\n      : scene.aspectRatio === '1:1'\n        ? { width: edge, height: edge }\n        : { width: Math.round(edge * 16 / 9), height: edge };\n    const { width, height } = dimensions;\n    const exportScene = exportDuration === scene.duration ? scene : { ...scene, duration: exportDuration };
+    const edge = settings.resolution;
+    const dimensions = scene.aspectRatio === '9:16'
+      ? { width: edge, height: Math.round(edge * 16 / 9) }
+      : scene.aspectRatio === '1:1'
+        ? { width: edge, height: edge }
+        : { width: Math.round(edge * 16 / 9), height: edge };
+    const { width, height } = dimensions;
+    const exportScene = exportDuration === scene.duration ? scene : { ...scene, duration: exportDuration };
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -86,7 +105,8 @@ export async function exportSceneToVideo(
       return;
     }
 
-    const fps = settings.fps;\n    const bitrates = { standard: 4_000_000, high: 8_000_000, ultra: 14_000_000 } as const;
+    const fps = settings.fps;
+    const bitrates = { standard: 4_000_000, high: 8_000_000, ultra: 14_000_000 } as const;
     const hasAudio = Boolean(voiceAudioBuffer);
     const { mimeType, extension } = pickSupportedMimeType(hasAudio);
 
@@ -174,7 +194,9 @@ export async function exportSceneToVideo(
       if (settled) return;
       settled = true;
       cleanup();
-      const actualMimeType = recorder.mimeType || mimeType;\n      const actualExtension = actualMimeType.toLowerCase().includes('mp4') ? 'mp4' : 'webm';\n      const blob = new Blob(chunks, { type: actualMimeType });
+      const actualMimeType = recorder.mimeType || mimeType;
+      const actualExtension = actualMimeType.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(chunks, { type: actualMimeType });
       if (blob.size === 0) {
         reject(new Error('Recorded video was empty. Please try again.'));
         return;
