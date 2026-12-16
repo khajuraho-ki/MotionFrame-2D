@@ -1907,12 +1907,134 @@ function extractCustomTopicBadge(raw: string): string | null {
   return cleaned.slice(0, 2).join(' ').toUpperCase();
 }
 
+function buildTreeClimbEscapeScene(
+  prompt: string,
+  aspectRatio: AspectRatio,
+  requestedDuration: number
+): AnimationScene {
+  const duration = Math.max(8, Math.min(15, requestedDuration));
+  const environment: SceneEnvironment = {
+    skyTop: '#38BDF8',
+    skyBottom: '#BAE6FD',
+    groundStyle: 'grass',
+    groundColor: '#15803D',
+    groundAccent: '#4ADE80',
+    celestialType: 'sun',
+    celestialX: 82,
+    celestialY: 17,
+    celestialColor: '#FDE047',
+    atmosphere: 'none',
+    atmosphereIntensity: 0.35,
+  };
+
+  const tree: SceneLayer = {
+    id: 'story_large_park_tree',
+    name: 'Large Park Tree',
+    kind: 'tree',
+    visible: true,
+    zIndex: 2,
+    size: 54,
+    flipX: false,
+    props: { primaryColor: '#15803D', secondaryColor: '#78350F', style: 'round' },
+    keyframes: [
+      { time: 0, x: 52, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      { time: 1, x: 52, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+    ],
+    motionBehavior: { idleAction: 'sway', actionSpeed: 0.35, actionAmplitude: 0.18, trailEffect: 'none', squashStretch: false },
+  };
+
+  const boy: SceneLayer = {
+    id: 'story_climbing_boy',
+    name: 'Boy Climbing Tree',
+    kind: 'character_human',
+    visible: true,
+    zIndex: 5,
+    size: 23,
+    flipX: false,
+    props: {
+      style: 'boy',
+      primaryColor: '#2563EB',
+      secondaryColor: '#F8FAFC',
+      skinColor: '#FDBA74',
+      hairColor: '#451A03',
+      expression: 'focused',
+    },
+    keyframes: [
+      { time: 0, x: 39, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+      { time: 0.18, x: 42, y: 68, scale: 0.98, rotation: -5, opacity: 1, easing: 'easeInOut' },
+      { time: 0.38, x: 44, y: 56, scale: 0.94, rotation: 4, opacity: 1, easing: 'easeInOut' },
+      { time: 0.58, x: 47, y: 44, scale: 0.9, rotation: -4, opacity: 1, easing: 'easeInOut' },
+      { time: 0.72, x: 49, y: 36, scale: 0.88, rotation: 0, opacity: 1, easing: 'spring' },
+      { time: 1, x: 49, y: 36, scale: 0.88, rotation: 0, opacity: 1, easing: 'linear' },
+    ],
+    motionBehavior: { idleAction: 'jump', actionSpeed: 0.75, actionAmplitude: 0.28, trailEffect: 'none', squashStretch: true },
+  };
+
+  const monkey: SceneLayer = {
+    id: 'story_scared_monkey',
+    name: 'Scared Monkey',
+    kind: 'animal',
+    visible: true,
+    zIndex: 6,
+    size: 18,
+    flipX: false,
+    props: { species: 'monkey', primaryColor: '#92400E', secondaryColor: '#FDE68A', expression: 'scared' },
+    keyframes: [
+      { time: 0, x: 62, y: 34, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      { time: 0.43, x: 62, y: 34, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      { time: 0.55, x: 67, y: 25, scale: 1.08, rotation: 18, opacity: 1, easing: 'easeOut' },
+      { time: 0.68, x: 74, y: 36, scale: 0.96, rotation: -12, opacity: 1, easing: 'easeIn' },
+      { time: 0.84, x: 88, y: 62, scale: 0.86, rotation: 16, opacity: 1, easing: 'easeIn' },
+      { time: 1, x: 112, y: 78, scale: 0.72, rotation: 24, opacity: 0, easing: 'easeIn' },
+    ],
+    motionBehavior: { idleAction: 'run', actionSpeed: 1.6, actionAmplitude: 0.8, trailEffect: 'dust', squashStretch: true },
+  };
+
+  const cloud: SceneLayer = {
+    id: 'story_park_cloud',
+    name: 'Soft Park Cloud',
+    kind: 'cloud',
+    visible: true,
+    zIndex: 1,
+    size: 15,
+    flipX: false,
+    props: { primaryColor: '#FFFFFF' },
+    keyframes: [
+      { time: 0, x: 18, y: 18, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
+      { time: 1, x: 48, y: 16, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
+    ],
+    motionBehavior: { idleAction: 'float', actionSpeed: 0.35, actionAmplitude: 0.25, trailEffect: 'none', squashStretch: false },
+  };
+
+  return {
+    id: `scene_${Date.now()}`,
+    title: 'The Boy, the Tree and the Scared Monkey',
+    prompt,
+    duration,
+    fps: 60,
+    aspectRatio,
+    environment,
+    camera: { zoomStart: 1, zoomEnd: 1.08, panXStart: 0, panXEnd: 0, panYStart: 0, panYEnd: 0, shake: 0 },
+    layers: [cloud, tree, boy, monkey],
+    updatedAt: Date.now(),
+  };
+}
+
 export function generateSceneFromPrompt(
   prompt: string,
   aspectRatio: AspectRatio,
   duration: number
 ): AnimationScene {
   const lower = prompt.toLowerCase();
+  const describesBoy = hasAny(lower, ['ladka', 'boy', 'kid', 'bacha', 'bachcha']);
+  const describesMonkey = hasAny(lower, ['bandar', 'monkey', 'langur']);
+  const describesTree = hasAny(lower, ['ped', 'tree', 'vriksh', 'darख्त', 'branch', 'dali', 'daali']);
+  const describesClimb = hasAny(lower, ['chadhta', 'chadhta hai', 'chadhta hua', 'chadhe', 'chadhna', 'chadhkar', 'climb', 'climbs', 'climbing', 'climbs up']);
+  const describesFearOrEscape = hasAny(lower, ['dar kar', 'darr kar', 'darta', 'dar jata', 'dar jaata', 'ghabra', 'bhag', 'bhaag', 'bhagta', 'bhaagta', 'bhag jata', 'bhaag jata', 'runs away', 'run away', 'scared', 'afraid', 'flees', 'escape']);
+  if (describesBoy && describesMonkey && describesTree && describesClimb && describesFearOrEscape) {
+    return buildTreeClimbEscapeScene(prompt, aspectRatio, duration);
+  }
+
   const hasUmbrella = hasAny(lower, ['umbrella', 'chhata', 'chata', 'chatri', 'chhatri', 'parasol']);
   const heldItemMatch = detectHeldItem(lower);
   const headAccessoryMatch = detectHeadAccessory(lower);
