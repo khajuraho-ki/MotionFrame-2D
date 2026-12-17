@@ -2026,11 +2026,12 @@ export function generateSceneFromPrompt(
   duration: number
 ): AnimationScene {
   const lower = prompt.toLowerCase();
-  const describesBoy = hasAny(lower, ['ladka', 'boy', 'kid', 'bacha', 'bachcha']);
-  const describesMonkey = hasAny(lower, ['bandar', 'monkey', 'langur']);
-  const describesTree = hasAny(lower, ['ped', 'tree', 'vriksh', 'darख्त', 'branch', 'dali', 'daali']);
-  const describesClimb = hasAny(lower, ['chadhta', 'chadhta hai', 'chadhta hua', 'chadhe', 'chadhna', 'chadhkar', 'climb', 'climbs', 'climbing', 'climbs up']);
-  const describesFearOrEscape = hasAny(lower, ['dar kar', 'darr kar', 'darta', 'dar jata', 'dar jaata', 'ghabra', 'bhag', 'bhaag', 'bhagta', 'bhaagta', 'bhag jata', 'bhaag jata', 'runs away', 'run away', 'scared', 'afraid', 'flees', 'escape']);
+  // Support both Roman Hindi/English and native Devanagari prompts.
+  const describesBoy = hasAny(lower, ['ladka', 'ladke', 'boy', 'kid', 'bacha', 'bachcha', 'लड़का', 'लड़के', 'बच्चा', 'बच्चे']);
+  const describesMonkey = hasAny(lower, ['bandar', 'monkey', 'langur', 'बंदर', 'वानर']);
+  const describesTree = hasAny(lower, ['ped', 'tree', 'vriksh', 'darख्त', 'branch', 'dali', 'daali', 'पेड़', 'पेड़', 'वृक्ष', 'डाल', 'डाली', 'शाखा']);
+  const describesClimb = hasAny(lower, ['chadhta', 'chadhta hai', 'chadhta hua', 'chadhe', 'chadhna', 'chadhkar', 'climb', 'climbs', 'climbing', 'climbs up', 'चढ़ता', 'चढ़ता है', 'चढ़ने', 'चढ़कर', 'चढ़ता हुआ', 'चढ़ता रहता']);
+  const describesFearOrEscape = hasAny(lower, ['dar kar', 'darr kar', 'darta', 'dar jata', 'dar jaata', 'ghabra', 'bhag', 'bhaag', 'bhagta', 'bhaagta', 'bhag jata', 'bhaag jata', 'runs away', 'run away', 'scared', 'afraid', 'flees', 'escape', 'डर', 'डरकर', 'डर जाता', 'डर जाता है', 'घबरा', 'घबराकर', 'भाग', 'भागता', 'भाग जाता', 'भाग जाता है', 'भागकर']);
   if (describesBoy && describesMonkey && describesTree && describesClimb && describesFearOrEscape) {
     return buildTreeClimbEscapeScene(prompt, aspectRatio, duration);
   }
