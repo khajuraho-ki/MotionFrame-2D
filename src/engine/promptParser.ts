@@ -129,6 +129,7 @@ const CITY_PLACE_KEYWORDS = [
 const INDOOR_ROOM_KEYWORDS = [
   'chair',
   'kursi',
+  'home',
   'ghar',
   'घर',
   'घर पर',
@@ -493,7 +494,7 @@ function parseMotionIntent(text: string): MotionIntent {
 }
 
 function detectHeldItem(text: string): { item: string; label?: string } | null {
-  if (hasAny(text, ['blood test tube', 'blood tube', 'test tube', 'blood sample', 'vial', 'testtube'])) {
+  if (hasAny(text, ['blood test tube', 'blood tube', 'test tube', 'blood sample', 'sample tube', 'vial', 'testtube', 'रक्त नमूना', 'खून का नमूना', 'सैंपल ट्यूब'])) {
     return { item: 'blood_tube' };
   }
   if (hasAny(text, ['syringe', 'injection', 'vaccine', 'sui'])) return { item: 'syringe' };
@@ -536,7 +537,7 @@ function detectHeldItem(text: string): { item: string; label?: string } | null {
 
 function detectHeadAccessory(text: string): string | undefined {
   if (hasAny(text, ['glasses', 'sunglasses', 'chashma', 'goggles', 'specs'])) return 'glasses';
-  if (hasAny(text, ['mask', 'face mask'])) return 'mask';
+  if (hasAny(text, ['mask', 'face mask', 'मास्क'])) return 'mask';
   if (hasAny(text, ['turban', 'pagdi', 'pagri', 'safa'])) return 'turban';
   if (hasAny(text, ['cap', 'topi', 'hat'])) return 'cap';
   return undefined;
