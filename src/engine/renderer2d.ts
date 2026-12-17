@@ -204,6 +204,90 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawPathologyLabBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  // Wall-mounted pathology sign
+  const signX = width * 0.62;
+  const signY = height * 0.105;
+  const signW = width * 0.29;
+  const signH = height * 0.105;
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#0F766E';
+  ctx.lineWidth = Math.max(2, width * 0.003);
+  drawRoundedRect(ctx, signX, signY, signW, signH, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#0F766E';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.max(11, width * 0.022)}px Arial, sans-serif`;
+  ctx.fillText('PATHOLOGY LAB', signX + signW * 0.55, signY + signH * 0.52);
+
+  // Medical cross icon on the sign
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(signX + signW * 0.08, signY + signH * 0.27, signW * 0.08, signH * 0.46);
+  ctx.fillRect(signX + signW * 0.025, signY + signH * 0.43, signW * 0.19, signH * 0.14);
+
+  // Microscope on a laboratory counter, kept in the background/right side
+  const mx = width * 0.79;
+  const my = height * 0.58;
+  const unit = Math.min(width, height) * 0.19;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#334155';
+  ctx.fillStyle = '#64748B';
+  ctx.lineWidth = Math.max(4, unit * 0.095);
+
+  // Eyepiece and angled optical tube
+  ctx.beginPath();
+  ctx.moveTo(mx - unit * 0.22, my - unit * 0.92);
+  ctx.lineTo(mx - unit * 0.03, my - unit * 0.78);
+  ctx.lineTo(mx + unit * 0.18, my - unit * 0.40);
+  ctx.stroke();
+  ctx.strokeStyle = '#0F766E';
+  ctx.lineWidth = Math.max(6, unit * 0.16);
+  ctx.beginPath();
+  ctx.moveTo(mx - unit * 0.28, my - unit * 0.98);
+  ctx.lineTo(mx - unit * 0.12, my - unit * 0.88);
+  ctx.stroke();
+
+  // Objective lens
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = Math.max(4, unit * 0.09);
+  ctx.beginPath();
+  ctx.moveTo(mx + unit * 0.12, my - unit * 0.48);
+  ctx.lineTo(mx + unit * 0.28, my - unit * 0.28);
+  ctx.stroke();
+
+  // Stage and specimen slide
+  ctx.fillStyle = '#94A3B8';
+  drawRoundedRect(ctx, mx - unit * 0.03, my - unit * 0.18, unit * 0.60, unit * 0.12, 4);
+  ctx.fill();
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(mx + unit * 0.12, my - unit * 0.22, unit * 0.28, unit * 0.035);
+
+  // Arm, focus knob and base
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = Math.max(7, unit * 0.14);
+  ctx.beginPath();
+  ctx.moveTo(mx + unit * 0.18, my - unit * 0.35);
+  ctx.quadraticCurveTo(mx + unit * 0.62, my + unit * 0.02, mx + unit * 0.30, my + unit * 0.48);
+  ctx.stroke();
+  ctx.fillStyle = '#0F766E';
+  ctx.beginPath();
+  ctx.arc(mx + unit * 0.43, my - unit * 0.03, unit * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#334155';
+  drawRoundedRect(ctx, mx - unit * 0.08, my + unit * 0.42, unit * 0.80, unit * 0.16, 8);
+  ctx.fill();
+
+  // Counter line beneath the microscope
+  ctx.fillStyle = '#CBD5E1';
+  drawRoundedRect(ctx, mx - unit * 0.35, my + unit * 0.62, unit * 1.28, unit * 0.10, 5);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawEnvironment(
   ctx: CanvasRenderingContext2D,
   scene: AnimationScene,
@@ -367,6 +451,9 @@ function drawEnvironment(
       break;
     }
     case 'floor': {
+      if (/(pathology|microscope|पैथोलॉजी|माइक्रोस्कोप|प्रयोगशाला|जांच केंद्र|जाँच केंद्र)/i.test(scene.prompt || '')) {
+        drawPathologyLabBackdrop(ctx, width, height);
+      }
       // Subtle indoor framed window on back wall
       const winW = Math.min(width, height) * 0.24;
       const winH = winW * 0.72;
