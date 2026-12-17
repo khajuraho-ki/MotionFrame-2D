@@ -961,6 +961,45 @@ function drawHeldItem(
       ctx.fill();
       break;
     }
+    case 'stick': {
+      ctx.rotate(-0.34);
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = Math.max(3.5, radius * 0.12);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, radius * 0.12);
+      ctx.lineTo(radius * 0.2, -radius * 1.18);
+      ctx.stroke();
+      ctx.strokeStyle = '#D6A56B';
+      ctx.lineWidth = Math.max(1, radius * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.04, -radius * 0.12);
+      ctx.lineTo(radius * 0.22, -radius * 1.12);
+      ctx.stroke();
+      break;
+    }
+    case 'slingshot': {
+      ctx.rotate(-0.22);
+      ctx.strokeStyle = '#92400E';
+      ctx.lineWidth = Math.max(3, radius * 0.1);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, radius * 0.12);
+      ctx.lineTo(0, -radius * 0.22);
+      ctx.lineTo(-radius * 0.2, -radius * 0.62);
+      ctx.moveTo(0, -radius * 0.22);
+      ctx.lineTo(radius * 0.2, -radius * 0.62);
+      ctx.stroke();
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = Math.max(1.8, radius * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.2, -radius * 0.62);
+      ctx.lineTo(-radius * 0.1, -radius * 0.42);
+      ctx.lineTo(radius * 0.1, -radius * 0.42);
+      ctx.lineTo(radius * 0.2, -radius * 0.62);
+      ctx.stroke();
+      break;
+    }
     case 'wand': {
       ctx.strokeStyle = '#78350F';
       ctx.lineWidth = Math.max(2.5, radius * 0.07);
@@ -2892,7 +2931,25 @@ function drawLayerGraphic(
     case 'food_item': {
       const style = p.style || 'cake';
       ctx.strokeStyle = outline;
-      if (style === 'cake') {
+      if (style === 'mango') {
+        ctx.save();
+        ctx.rotate(-0.35);
+        ctx.fillStyle = p.primaryColor || '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.62);
+        ctx.bezierCurveTo(radius * 0.56, -radius * 0.58, radius * 0.62, radius * 0.12, 0, radius * 0.48);
+        ctx.bezierCurveTo(-radius * 0.56, radius * 0.12, -radius * 0.42, -radius * 0.54, 0, -radius * 0.62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = p.accentColor || '#16A34A';
+        ctx.lineWidth = Math.max(1.5, radius * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.54);
+        ctx.quadraticCurveTo(radius * 0.08, -radius * 0.78, radius * 0.32, -radius * 0.72);
+        ctx.stroke();
+        ctx.restore();
+      } else if (style === 'cake') {
         ctx.fillStyle = '#FDE68A';
         drawRoundedRect(ctx, -radius * 0.6, -radius * 0.15, radius * 1.2, radius * 0.65, 6);
         ctx.fill();
