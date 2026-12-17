@@ -35,6 +35,9 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
+      - name: Automated scene generation tests
+        run: npm run test:scenes
+
       - name: Build
         env:
           VITE_BASE: /MotionFrame-2D/
