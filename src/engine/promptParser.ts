@@ -487,7 +487,9 @@ function detectHeldItem(text: string): { item: string; label?: string } | null {
   if (hasAny(text, ['money', 'cash', 'paise', 'paisa', 'rupees', 'note', 'dollar'])) return { item: 'money' };
   if (hasAny(text, ['sword', 'talwar', 'katana', 'knife', 'chaku', 'dagger'])) return { item: 'sword' };
   if (hasAny(text, ['shield', 'dhal'])) return { item: 'shield' };
-  if (hasAny(text, ['wand', 'magic wand', 'chhadi', 'stick', 'lathi'])) return { item: 'wand' };
+  if (hasAny(text, ['slingshot', 'gulel', 'गुलेल'])) return { item: 'slingshot' };
+  if (hasAny(text, ['long stick', 'wooden stick', 'lakdi', 'लकड़ी', 'लकड़ी', 'stick', 'lathi'])) return { item: 'stick' };
+  if (hasAny(text, ['wand', 'magic wand', 'chhadi'])) return { item: 'wand' };
   if (hasAny(text, ['torch', 'flashlight', 'mashaal', 'lantern', 'lalten', 'candle', 'mombatti', 'diya'])) return { item: 'torch' };
   if (hasAny(text, ['cup', 'chai', 'tea', 'coffee', 'mug'])) return { item: 'cup' };
   if (hasAny(text, ['ice cream', 'icecream', 'kulfi', 'lollipop'])) return { item: 'ice_cream' };
@@ -2021,12 +2023,107 @@ function buildTreeClimbEscapeScene(
   };
 }
 
+
+function buildMangoPickingApproachScene(
+  prompt: string,
+  aspectRatio: AspectRatio,
+  requestedDuration: number,
+  heldItem: 'stick' | 'slingshot'
+): AnimationScene {
+  const duration = Math.max(6, Math.min(15, requestedDuration));
+  const still = (x: number, y: number): Keyframe[] => [
+    { time: 0, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+    { time: 1, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+  ];
+  const layers: SceneLayer[] = [
+    {
+      id: 'mango_scene_cloud', name: 'Soft Daytime Cloud', kind: 'cloud',
+      visible: true, zIndex: 0, size: 16, flipX: false,
+      props: { primaryColor: '#FFFFFF' },
+      keyframes: [
+        { time: 0, x: 18, y: 18, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
+        { time: 1, x: 52, y: 16, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'float', actionSpeed: 0.35, actionAmplitude: 0.25, trailEffect: 'none', squashStretch: false },
+    },
+    {
+      id: 'mango_scene_tree', name: 'Mango Tree', kind: 'tree',
+      visible: true, zIndex: 2, size: 58, flipX: false,
+      props: { primaryColor: '#15803D', secondaryColor: '#78350F', style: 'round' },
+      keyframes: still(69, 62),
+      motionBehavior: { idleAction: 'sway', actionSpeed: 0.32, actionAmplitude: 0.22, trailEffect: 'none', squashStretch: false },
+    },
+  ];
+
+  const mangoes = [
+    { x: 55, y: 38, size: 8, phase: 0.2 },
+    { x: 68, y: 31, size: 9, phase: 0.7 },
+    { x: 80, y: 39, size: 8, phase: 1.1 },
+    { x: 61, y: 49, size: 7, phase: 1.5 },
+    { x: 76, y: 50, size: 7, phase: 1.9 },
+  ];
+  mangoes.forEach((fruit, index) => {
+    layers.push({
+      id: `mango_fruit_${index}`, name: `Ripe Mango ${index + 1}`,
+      kind: 'food_item', visible: true, zIndex: 4, size: fruit.size, flipX: false,
+      props: { primaryColor: '#FACC15', accentColor: '#16A34A', style: 'mango' },
+      keyframes: [
+        { time: 0, x: fruit.x, y: fruit.y, scale: 1, rotation: -8, opacity: 1, easing: 'linear' },
+        { time: 0.5, x: fruit.x + 0.5, y: fruit.y + 0.4, scale: 1.02, rotation: 7, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: fruit.x, y: fruit.y, scale: 1, rotation: -8, opacity: 1, easing: 'easeInOut' },
+      ],
+      motionBehavior: { idleAction: 'sway', actionSpeed: 0.42 + fruit.phase * 0.08, actionAmplitude: 0.18, trailEffect: 'none', squashStretch: false },
+    });
+  });
+
+  layers.push({
+    id: 'mango_scene_boy', name: 'Boy Approaching Mango Tree',
+    kind: 'character_human', visible: true, zIndex: 7, size: 25, flipX: false,
+    props: {
+      style: 'boy', primaryColor: '#2563EB', secondaryColor: '#F8FAFC',
+      skinColor: '#FDBA74', hairColor: '#451A03', expression: 'focused',
+      heldItem,
+    },
+    keyframes: [
+      { time: 0, x: 12, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+      { time: 0.28, x: 22, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+      { time: 0.62, x: 40, y: 76, scale: 1, rotation: -3, opacity: 1, easing: 'easeOut' },
+      { time: 0.78, x: 43, y: 76, scale: 1, rotation: -7, opacity: 1, easing: 'easeInOut' },
+      { time: 1, x: 43, y: 76, scale: 1, rotation: -7, opacity: 1, easing: 'linear' },
+    ],
+    motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0.4, trailEffect: 'none', squashStretch: false },
+  });
+
+  const environment: SceneEnvironment = {
+    skyTop: '#38BDF8', skyBottom: '#BAE6FD',
+    groundStyle: 'grass', groundColor: '#15803D', groundAccent: '#4ADE80',
+    celestialType: 'sun', celestialX: 84, celestialY: 17,
+    celestialColor: '#FDE047', atmosphere: 'none', atmosphereIntensity: 0.25,
+  };
+
+  return validateAndRepairScene({
+    id: `scene_mango_${Date.now()}`,
+    title: 'Boy Approaches a Mango Tree',
+    prompt, duration, fps: 60, aspectRatio, environment,
+    camera: { zoomStart: 1, zoomEnd: 1.04, panXStart: 0, panXEnd: 0, panYStart: 0, panYEnd: 0, shake: 0 },
+    layers, updatedAt: Date.now(),
+  });
+}
+
 export function generateSceneFromPrompt(
   prompt: string,
   aspectRatio: AspectRatio,
   duration: number
 ): AnimationScene {
-  const lower = prompt.toLowerCase();
+  const lower = prompt.normalize('NFC').toLowerCase();
+  const mentionsMango = hasAny(lower, ['mango', 'aam', 'आम']);
+  const mentionsTree = hasAny(lower, ['tree', 'ped', 'पेड़', 'पेड़', 'वृक्ष', 'आम का पेड़', 'mango tree']);
+  const mentionsHandTool = hasAny(lower, ['stick', 'wooden stick', 'long stick', 'lakdi', 'lakड़ी', 'लकड़ी', 'लकड़ी', 'slingshot', 'gulel', 'गुलेल']);
+  const explicitlyRequestsSlingshot = hasAny(lower, ['slingshot', 'gulel', 'गुलेल']);
+  const approachesTree = hasAny(lower, ['paas aata', 'paas aata hai', 'ke paas aata', 'paas aane', 'aata hai', 'aata', 'approach', 'approaches', 'comes near', 'walks to', 'walks up', 'पास आता', 'पास आता है', 'के पास आता', 'पास आने', 'आता है', 'आता', 'नजदीक आता', 'निकट आता']);
+  if (mentionsMango && mentionsTree && (mentionsHandTool || approachesTree)) {
+    return buildMangoPickingApproachScene(prompt, aspectRatio, duration, explicitlyRequestsSlingshot ? 'slingshot' : 'stick');
+  }
   // Support both Roman Hindi/English and native Devanagari prompts.
   const describesBoy = hasAny(lower, ['ladka', 'ladke', 'boy', 'kid', 'bacha', 'bachcha', 'लड़का', 'लड़के', 'बच्चा', 'बच्चे']);
   const describesMonkey = hasAny(lower, ['bandar', 'monkey', 'langur', 'बंदर', 'वानर']);
