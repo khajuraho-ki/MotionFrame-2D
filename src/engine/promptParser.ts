@@ -479,7 +479,7 @@ function detectHeldItem(text: string): { item: string; label?: string } | null {
   }
   if (hasAny(text, ['syringe', 'injection', 'vaccine', 'sui'])) return { item: 'syringe' };
   if (hasAny(text, ['bottle', 'botal', 'medicine', 'dawai', 'potion'])) return { item: 'bottle' };
-  if (hasAny(text, ['report', 'medical report', 'file', 'paper', 'letter', 'chitthi', 'kagaz'])) return { item: 'paper' };
+  if (hasAny(text, ['report', 'medical report', 'रिपोर्ट', 'जाँच रिपोर्ट', 'रिपोर्ट', 'file', 'paper', 'letter', 'chitthi', 'kagaz'])) return { item: 'paper' };
   if (hasAny(text, ['book', 'kitab', 'notebook', 'diary'])) return { item: 'book' };
   if (hasAny(text, ['phone', 'mobile', 'smartphone', 'iphone'])) return { item: 'phone' };
   if (hasAny(text, ['laptop', 'computer', 'tablet', 'ipad'])) return { item: 'laptop' };
@@ -1033,7 +1033,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: [
       'aadmi', 'admi', 'man', 'men', 'boy', 'boys', 'ladka', 'लड़का', 'लड़के', 'लड़कों', 'बच्चा', 'बच्चे', 'kid', 'kids', 'bacha', 'bachcha',
       'child', 'insan', 'insaan', 'person', 'human', 'bhai', 'beta', 'father', 'papa', 'dad',
-      'uncle', 'chacha', 'dost', 'friend', 'patient', 'mareez', 'mriz', 'chor', 'thief', 'driver',
+      'uncle', 'chacha', 'dost', 'friend', 'patient', 'mareez', 'mriz', 'मरीज़', 'मरीज', 'मरीज़', 'chor', 'thief', 'driver',
     ],
     kind: 'character_human',
     name: 'Man',
@@ -1726,7 +1726,7 @@ function detectExpression(text: string): ExpressionType | null {
   if (hasAny(text, ['gussa', 'gusse', 'angry', 'mad', 'furious', 'naraz', 'naraaz', 'chilla', 'screaming'])) {
     return 'angry';
   }
-  if (hasAny(text, ['udas', 'udaas', 'sad', 'dukhi', 'upset', 'depressed', 'lonely', 'akela'])) {
+  if (hasAny(text, ['chintit', 'चिंतित', 'चिन्तित', 'pareshan', 'परेशान', 'fikr', 'फिक्र', 'udas', 'udaas', 'sad', 'dukhi', 'upset', 'depressed', 'lonely', 'akela'])) {
     return 'sad';
   }
   if (hasAny(text, ['dar', 'darr', 'dara', 'scared', 'afraid', 'fear', 'terrified', 'frightened', 'ghabra'])) {
@@ -1741,7 +1741,7 @@ function detectExpression(text: string): ExpressionType | null {
   if (hasAny(text, ['cool', 'swag', 'stylish'])) {
     return 'cool';
   }
-  if (hasAny(text, ['khush', 'happy', 'excited', 'masti', 'celebrate', 'birthday', 'party'])) {
+  if (hasAny(text, ['rahat', 'राहत', 'sukoon', 'सुकून', 'khush', 'happy', 'excited', 'masti', 'celebrate', 'birthday', 'party'])) {
     return 'excited';
   }
   return null;
@@ -2956,7 +2956,7 @@ export function generateSceneFromPrompt(
     });
   }
 
-  return validateAndRepairScene({
+  const generatedScene = validateAndRepairScene({
     id: `scene_${Date.now()}`,
     title: buildTitleFromPrompt(prompt),
     prompt,
@@ -2976,6 +2976,67 @@ export function generateSceneFromPrompt(
     layers,
     updatedAt: Date.now(),
   });
+
+  // Two timed expression layers create a visible worried-to-relieved patient transition.
+  const patientStory = hasAny(lower, ['मरीज़', 'मरीज', 'मरीज़', 'patient', 'mareez', 'mriz']) &&
+    hasAny(lower, ['चिंतित', 'चिन्तित', 'worried', 'anxious', 'चिंता', 'परेशान']) &&
+    hasAny(lower, ['रिपोर्ट', 'report', 'समय पर', 'time par', 'on time']) &&
+    hasAny(lower, ['राहत', 'relief', 'सुकून', 'relieved']);
+  if (patientStory) {
+    const patientIndex = generatedScene.layers.findIndex((layer) =>
+      layer.kind === 'character_human' &&
+      (layer.name.toLowerCase().includes('patient') || hasAny(lower, ['मरीज़', 'मरीज', 'मरीज़', 'mareez', 'mriz']))
+    );
+    if (patientIndex >= 0) {
+      const patient = generatedScene.layers[patientIndex];
+      const worried = {
+        ...patient,
+        id: `${patient.id}_worried`,
+        name: 'Patient - Worried',
+        props: { ...patient.props, expression: 'sad' as const },
+        keyframes: [
+          { ...patient.keyframes[0], time: 0, opacity: 1 },
+          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.52, opacity: 1 },
+          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.62, opacity: 0 },
+        ],
+      };
+      const relieved = {
+        ...patient,
+        id: `${patient.id}_relieved`,
+        name: 'Patient - Relieved',
+        zIndex: patient.zIndex + 1,
+        props: { ...patient.props, expression: 'happy' as const },
+        keyframes: [
+          { ...patient.keyframes[0], time: 0, opacity: 0 },
+          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.52, opacity: 0 },
+          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.64, opacity: 1 },
+          { ...patient.keyframes[patient.keyframes.length - 1], time: 1, opacity: 1 },
+        ],
+      };
+      generatedScene.layers.splice(patientIndex, 1, worried, relieved);
+    }
+    const reportExists = generatedScene.layers.some((layer) => layer.name.toLowerCase().includes('report') || layer.props.heldItem === 'paper');
+    if (!reportExists) {
+      generatedScene.layers.push({
+        id: `medical_report_${Date.now()}`,
+        name: 'Medical Report',
+        kind: 'prop_badge',
+        visible: true,
+        zIndex: 30,
+        size: 12,
+        flipX: false,
+        props: { primaryColor: '#F8FAFC', secondaryColor: '#2563EB', text: 'REPORT' },
+        keyframes: [
+          { time: 0, x: 72, y: 65, scale: 0.8, rotation: -5, opacity: 0, easing: 'linear' },
+          { time: 0.55, x: 72, y: 65, scale: 0.8, rotation: -5, opacity: 0, easing: 'easeInOut' },
+          { time: 0.7, x: 72, y: 65, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+          { time: 1, x: 72, y: 65, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        ],
+        motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+      });
+    }
+  }
+  return validateAndRepairScene(generatedScene);
 }
 function findBestTargetLayerIds(scene: AnimationScene, lower: string, selectedLayerId: string | null): string[] {
   if (selectedLayerId && scene.layers.some((l) => l.id === selectedLayerId)) {
