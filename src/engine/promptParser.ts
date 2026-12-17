@@ -2990,6 +2990,21 @@ export function generateSceneFromPrompt(
     });
   }
 
+  // Safety net: medical home-collection scenes must visibly contain the
+  // patient's chair and a clean preparation table, even when an earlier
+  // choreography branch (arrival/entry/interaction) takes precedence.
+  const isMedicalSampleVisit =
+    hasAny(lower, ['sample', 'sampal', 'blood', 'नमूना', 'सैंपल', 'सैम्पल', 'खून', 'रक्त']) &&
+    hasAny(lower, ['doctor', 'nurse', 'patient', 'medical', 'healthcare', 'collector', 'phlebotom', 'uniform', 'किट', 'यूनिफॉर्म', 'वर्दी']);
+  if (isMedicalSampleVisit) {
+    if (!layers.some((layer) => layer.kind === 'chair')) {
+      layers.push(makeFurnitureLayer('chair', 64, 71, { zIndex: 4, size: 22 }));
+    }
+    if (!layers.some((layer) => layer.kind === 'table')) {
+      layers.push(makeFurnitureLayer('table', 16, 72, { zIndex: 3, size: 18, style: 'lab' }));
+    }
+  }
+
   const generatedScene = validateAndRepairScene({
     id: `scene_${Date.now()}`,
     title: buildTitleFromPrompt(prompt),
