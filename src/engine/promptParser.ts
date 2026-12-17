@@ -1856,9 +1856,16 @@ function detectFurnitureKinds(text: string): FurnitureKind[] {
   if (hasAny(text, ['table', 'mez', 'desk', 'counter'])) found.push('table');
   if (hasAny(text, ['tv', 'television', 'screen', 'monitor', 'blackboard', 'whiteboard', 'board'])) found.push('tv_screen');
   if (hasAny(text, ['lamp', 'table lamp', 'floor lamp'])) found.push('lamp');
-  // Medical home-collection scenes always need a comfortable patient seat and a clean preparation surface.
-  if (hasAny(text, ['blood sample', 'sample collection', 'sample collector', 'sample tube']) &&
-      hasAny(text, ['doctor', 'nurse', 'patient', 'medical'])) {
+  // Medical collection prompts can be phrased without the exact English phrase "sample collection".
+  // Match Hindi, Hinglish and English variants so inferred guidance still creates the required furniture.
+  const isSampleCollection = hasAny(text, [
+    'sample', 'sampal', 'blood', 'रक्त', 'खून', 'नमूना', 'सैंपल', 'सैम्पल',
+  ]);
+  const isMedicalContext = hasAny(text, [
+    'doctor', 'nurse', 'patient', 'medical', 'healthcare', 'health care',
+    'collector', 'phlebotom', 'uniform', 'किट', 'यूनिफॉर्म', 'वर्दी',
+  ]);
+  if (isSampleCollection && isMedicalContext) {
     if (!found.includes('chair')) found.push('chair');
     if (!found.includes('table')) found.push('table');
   }
