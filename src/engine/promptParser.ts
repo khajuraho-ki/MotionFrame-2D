@@ -1,3 +1,4 @@
+import { validateAndRepairScene } from './sceneValidator';
 import type {
   AnimationScene,
   AspectRatio,
@@ -2033,7 +2034,7 @@ export function generateSceneFromPrompt(
   const describesClimb = hasAny(lower, ['chadhta', 'chadhta hai', 'chadhta hua', 'chadhe', 'chadhna', 'chadhkar', 'climb', 'climbs', 'climbing', 'climbs up', 'चढ़ता', 'चढ़ता है', 'चढ़ने', 'चढ़कर', 'चढ़ता हुआ', 'चढ़ता रहता']);
   const describesFearOrEscape = hasAny(lower, ['dar kar', 'darr kar', 'darta', 'dar jata', 'dar jaata', 'ghabra', 'bhag', 'bhaag', 'bhagta', 'bhaagta', 'bhag jata', 'bhaag jata', 'runs away', 'run away', 'scared', 'afraid', 'flees', 'escape', 'डर', 'डरकर', 'डर जाता', 'डर जाता है', 'घबरा', 'घबराकर', 'भाग', 'भागता', 'भाग जाता', 'भाग जाता है', 'भागकर']);
   if (describesBoy && describesMonkey && describesTree && describesClimb && describesFearOrEscape) {
-    return buildTreeClimbEscapeScene(prompt, aspectRatio, duration);
+    return validateAndRepairScene(buildTreeClimbEscapeScene(prompt, aspectRatio, duration));
   }
 
   const hasUmbrella = hasAny(lower, ['umbrella', 'chhata', 'chata', 'chatri', 'chhatri', 'parasol']);
@@ -2855,7 +2856,7 @@ export function generateSceneFromPrompt(
     });
   }
 
-  return {
+  return validateAndRepairScene({
     id: `scene_${Date.now()}`,
     title: buildTitleFromPrompt(prompt),
     prompt,
@@ -2874,9 +2875,8 @@ export function generateSceneFromPrompt(
     },
     layers,
     updatedAt: Date.now(),
-  };
+  });
 }
-
 function findBestTargetLayerIds(scene: AnimationScene, lower: string, selectedLayerId: string | null): string[] {
   if (selectedLayerId && scene.layers.some((l) => l.id === selectedLayerId)) {
     return [selectedLayerId];
