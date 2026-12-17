@@ -32,6 +32,9 @@ jobs:
       - name: Validate animation knowledge pack
         run: npm run validate:knowledge
 
+      - name: TypeScript check
+        run: npm run lint
+
       - name: Build
         env:
           VITE_BASE: /MotionFrame-2D/
