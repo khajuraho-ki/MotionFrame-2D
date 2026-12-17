@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Undo2 } from 'lucide-react';
+import { BookOpen, Download, Undo2 } from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
 import { PromptSidebar } from './components/PromptSidebar';
 import { StageCanvas } from './components/StageCanvas';
 import { TemplatesDrawer } from './components/TemplatesDrawer';
 import { TimelineBar } from './components/TimelineBar';
+import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
+import { clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -280,6 +282,8 @@ export default function App() {
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'templates' | 'saved' | null>(null);
+  const [isLearningOpen, setIsLearningOpen] = useState(false);
+  const [learningExamples, setLearningExamples] = useState<LearningExample[]>(loadLearningExamples);
 
   const [isVoiceSynthesizing, setIsVoiceSynthesizing] = useState(false);
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
@@ -436,6 +440,15 @@ export default function App() {
       lastTickRef.current = null;
     };
   }, [isPlaying, isLooping, scene.duration, isExportOpen]);
+
+  const handleSaveLearningExample = (entry: Omit<LearningExample, 'id' | 'createdAt'>) => {
+    setLearningExamples(saveLearningExample(entry));
+  };
+
+  const handleClearLearningExamples = () => {
+    clearLearningExamples();
+    setLearningExamples([]);
+  };
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
@@ -644,6 +657,15 @@ export default function App() {
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
+            onClick={() => setIsLearningOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/5 hover:text-white whitespace-nowrap shrink-0"
+            title="Teach MotionFrame from corrections"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Learning
+          </button>
+          <button
+            type="button"
             onClick={() => {
               stopActiveVoice();
               setIsExportOpen(true);
@@ -798,6 +820,15 @@ export default function App() {
         scene={scene}
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
+      />
+
+      <LearningPanel
+        isOpen={isLearningOpen}
+        examples={learningExamples}
+        currentPrompt={scene.prompt}
+        onClose={() => setIsLearningOpen(false)}
+        onSave={handleSaveLearningExample}
+        onClear={handleClearLearningExamples}
       />
 
       <TemplatesDrawer
