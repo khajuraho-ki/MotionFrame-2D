@@ -46,11 +46,18 @@ function writeCached(prompt: string, result: InternetResearchResult): void {
 export async function researchPromptOnInternet(prompt: string): Promise<InternetResearchResult> {
   const cached = readCached(prompt);
   if (cached) return cached;
-  const query = prompt.normalize('NFC').trim().slice(0, 240);
+  const rawPrompt = prompt.normalize('NFC').trim().slice(0, 240);
+  const stopWords = new Set(['ek','aur','ke','ka','ki','ko','se','par','me','mein','hai','hain','tha','thi','the','ho','kar','karke','hota','hoti','a','an','the','is','are','was','were','with','and','or','to','of','in','on','at','by','a','an','एक','और','के','का','की','को','से','पर','में','है','हैं','था','थी','थे','हो','कर','करके','एक','बड़ा','बड़ी']);
+  const keywords = rawPrompt.split(/\\s+/).filter((word) => {
+    const normalized = word.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '');
+    return normalized.length > 1 && !stopWords.has(normalized);
+  }).slice(0, 8);
+  const query = keywords.join(' ') || rawPrompt;
   if (!query) return { guidance: '', sources: [], status: 'empty' };
 
   try {
-    const searchUrl = new URL('https://en.wikipedia.org/w/api.php');
+    const wikiHost = /[\\u0900-\\u097F]/.test(rawPrompt) ? 'https://hi.wikipedia.org/w/api.php' : 'https://en.wikipedia.org/w/api.php';
+    const searchUrl = new URL(wikiHost);
     searchUrl.search = new URLSearchParams({
       action: 'query', list: 'search', srsearch: query, srlimit: '5',
       format: 'json', origin: '*',
@@ -65,7 +72,7 @@ export async function researchPromptOnInternet(prompt: string): Promise<Internet
       return empty;
     }
 
-    const pagesUrl = new URL('https://en.wikipedia.org/w/api.php');
+    const pagesUrl = new URL(wikiHost);
     pagesUrl.search = new URLSearchParams({
       action: 'query', prop: 'extracts', exintro: '1', explaintext: '1',
       pageids: hits.map((hit) => String(hit.pageid)).join('|'),
