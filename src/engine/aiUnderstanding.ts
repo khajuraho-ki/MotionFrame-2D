@@ -61,6 +61,24 @@ const ACTOR_TERMS = ['boy','girl','man','woman','child','doctor','patient','teac
 const ACTION_TERMS = ['walking','running','jumping','flying','climbing','crying','laughing','sleeping','eating','drinking','swimming','dancing','waving','approaches','enters','exits','runs away','falls','picking up','throws','catches','sitting','standing','relaxing'];
 const OBJECT_TERMS = ['tree','branch','mango','wooden stick','slingshot','ball','bucket','car','bus','bicycle','house','hospital','school','chair','table','bed','sofa','home','umbrella','book','phone','flower','river','mountain'];
 
+function inferScenarioContext(prompt: string): string {
+  const text = prompt.normalize('NFC').toLocaleLowerCase();
+  const mentionsSample = /(sample|sampal|blood|collection|नमूना|सैंपल|सैम्पल|खून|रक्त)/i.test(text);
+  const mentionsCare = /(doctor|nurse|health|medical|technician|phlebotom|clinic|रोगी|मरीज़|मरीज|डॉक्टर|नर्स|स्वास्थ्य|जांच|जाँच)/i.test(text);
+  if (mentionsSample && (mentionsCare || /(ghar|home|घर|uniform|यूनिफॉर्म|वर्दी)/i.test(text))) {
+    const atHome = /(ghar|home|घर)/i.test(text);
+    return [
+      'Healthcare worker doctor or trained sample collector wearing a clean white medical uniform, disposable gloves and a face mask.',
+      atHome ? 'The healthcare worker arrives at a patient home for a home sample collection visit; show a comfortable clean indoor living room.' : 'Show a clean medical sample collection room.',
+      'A patient sits comfortably on a chair and remains calm.',
+      'The worker places a clean medical collection kit and sterile labeled blood sample tube on a nearby clean table, prepares the equipment hygienically, explains the procedure, gently collects the sample safely, seals and labels the tube, and reassures the patient.',
+      'Show a respectful, non-graphic, calm medical procedure with no visible blood or needle close-up.',
+      'Scene order: arrival, greeting, hand hygiene and equipment preparation, comfortable patient seating, careful sample collection, sealing the sample tube, reassuring finish.'
+    ].join(' ');
+  }
+  return '';
+}
+
 function wordsFrom(text: string, terms: string[]): string[] {
   const lower = text.toLocaleLowerCase();
   return terms.filter((term) => lower.includes(term));
@@ -99,6 +117,8 @@ export function understandPrompt(prompt: string): PromptUnderstanding {
   let expanded = ` ${original} `;
   for (const [pattern, replacement] of PHRASE_MAP) expanded = expanded.replace(pattern, replacement);
   expanded = expanded.replace(/\s+/g, ' ').trim();
+  const scenarioGuidance = inferScenarioContext(original);
+  if (scenarioGuidance) expanded = `${expanded}. ${scenarioGuidance}`;
 
   const actors = wordsFrom(expanded, ACTOR_TERMS);
   const actions = wordsFrom(expanded, ACTION_TERMS);
