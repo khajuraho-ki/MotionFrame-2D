@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17",
+  "description": "Curated, reviewed 2D animation production guidance. Rules are metadata-driven and never execute remote code.",
+  "sources": [
+    {
+      "title": "CBSE Animator XI — Principles of Animation",
+      "url": "https://cbseacademic.nic.in/web_material/Curriculum25/publication/srsec/821_Animator_XI.pdf",
+      "note": "Educational reference for anticipation, staging, timing, arcs, easing and follow-through."
+    },
+    {
+      "title": "Microsoft Learn — Animation Principles",
+      "url": "https://learn.microsoft.com/en-us/windows/win32/lwef/animation-principles",
+      "note": "Reference for readable staging, timing, anticipation, easing and secondary action."
+    }
+  ],
+  "rules": [
+    {
+      "id": "stage-main-actors",
+      "title": "Keep the main actors readable",
+      "tags": [
+        "boy",
+        "girl",
+        "man",
+        "woman",
+        "person",
+        "character",
+        "ladka",
+        "ladki",
+        "aadmi",
+        "aurat",
+        "बच्चा",
+        "लड़का",
+        "लड़की",
+        "बंदर",
+        "monkey",
+        "monkey",
+        "animal",
+        "bird",
+        "dog",
+        "cat",
+        "sher",
+        "lion"
+      ],
+      "guidance": "Stage the main character and named animal clearly: keep them visible, separated from important background props, and inside the camera frame.",
+      "effects": [
+        "visible-actors",
+        "safe-stage"
+      ]
+    },
+    {
+      "id": "smooth-character-motion",
+      "title": "Use smooth character timing",
+      "tags": [
+        "walk",
+        "walking",
+        "run",
+        "running",
+        "jump",
+        "jumping",
+        "walks",
+        "runs",
+        "jumps",
+        "chal",
+        "chalta",
+        "bhag",
+        "daud",
+        "kood",
+        "कूद",
+        "चलता",
+        "भागता"
+      ],
+      "guidance": "For character movement, prefer smooth ease-in/ease-out timing instead of abrupt linear starts and stops.",
+      "effects": [
+        "smooth-easing"
+      ]
+    },
+    {
+      "id": "readable-interaction",
+      "title": "Make interactions readable",
+      "tags": [
+        "chase",
+        "chasing",
+        "scared",
+        "afraid",
+        " डर",
+        "डरकर",
+        "bhag",
+        "bhaag",
+        "attack",
+        "catch",
+        "throws",
+        "throw",
+        "falls",
+        "fall",
+        "gir",
+        "reaction",
+        "react",
+        "escape",
+        "runs away",
+        "भाग",
+        "पीछे",
+        "pakad",
+        "पकड़"
+      ],
+      "guidance": "For an interaction, keep both participants visible, make their positions distinct, and preserve a clear reaction or response.",
+      "effects": [
+        "visible-actors",
+        "safe-stage"
+      ]
+    },
+    {
+      "id": "natural-arcs",
+      "title": "Use natural movement paths",
+      "tags": [
+        "jump",
+        "jumping",
+        "throw",
+        "thrown",
+        "fall",
+        "falling",
+        "fly",
+        "flying",
+        "उछल",
+        "फेंक",
+        "गिर",
+        "उड़"
+      ],
+      "guidance": "For jumps, throws, falls and flight, use a curved path where the scene already contains multiple key poses; do not force a curve on mechanical movement.",
+      "effects": []
+    },
+    {
+      "id": "supporting-action",
+      "title": "Keep secondary motion subtle",
+      "tags": [
+        "wind",
+        "hair",
+        "cape",
+        "cloth",
+        "leaves",
+        "patte",
+        "हवा",
+        "बाल",
+        "कपड़े",
+        "पत्ते"
+      ],
+      "guidance": "Secondary motion should support the main action and remain visually quieter than the primary character action.",
+      "effects": []
+    }
+  ]
+}
