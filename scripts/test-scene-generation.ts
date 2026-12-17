@@ -54,6 +54,16 @@ assert.ok(relievedPatient.keyframes.some((frame) => frame.time === 0.64 && frame
 assert.ok(patientStory.layers.some((layer) => layer.name === 'Medical Report'),
   'Patient story should show the report arriving');
 
+const pathologyLab = generateSceneFromPrompt(
+  'एक व्यक्ति स्वास्थ्य को लेकर थोड़ा चिंतित दिखता है। बैकग्राउंड में पैथोलॉजी लैब का साफ़ आइकन और माइक्रोस्कोप दिखता है।',
+  '16:9',
+  8,
+);
+assert.equal(pathologyLab.environment.groundStyle, 'floor',
+  'Pathology lab prompt should switch the scene to an indoor laboratory background');
+assert.ok(pathologyLab.layers.some((layer) => layer.kind === 'character_human'),
+  'Pathology lab scene should preserve the person actor');
+
 const base = generateSceneFromPrompt('A boy walks in a park', '16:9', 8);
 const actorIndex = base.layers.findIndex((layer) =>
   ['character_human', 'animal', 'robot'].includes(layer.kind));
