@@ -10,6 +10,7 @@ import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
+import { researchPromptOnInternet } from './engine/internetResearch';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -284,6 +285,7 @@ export default function App() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'templates' | 'saved' | null>(null);
   const [isLearningOpen, setIsLearningOpen] = useState(false);
+  const [internetResearchStatus, setInternetResearchStatus] = useState('');
   const [learningExamples, setLearningExamples] = useState<LearningExample[]>(loadLearningExamples);
 
   const [isVoiceSynthesizing, setIsVoiceSynthesizing] = useState(false);
@@ -453,14 +455,26 @@ export default function App() {
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
+    setInternetResearchStatus('Internet par research ho rahi hai…');
     const learningGuidance = buildLearningGuidance(prompt);
-    const knowledgePack = await loadAnimationKnowledge();
-    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
+    const [research, knowledgePack] = await Promise.all([
+      researchPromptOnInternet(prompt),
+      loadAnimationKnowledge(),
+    ]);
+    const combinedGuidance = [learningGuidance, research.guidance].filter(Boolean).join('\\n');
+    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, combinedGuidance);
     const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
     setSelectedLayerId(null);
     setNormalizedTime(0);
     setIsPlaying(true);
+    setInternetResearchStatus(
+      research.status === 'online'
+        ? `Internet research: ${research.sources.length} sources used`
+        : research.status === 'offline'
+          ? 'Internet unavailable — using saved/local knowledge'
+          : 'No matching online reference — using local knowledge'
+    );
     return true;
   };
 
@@ -668,6 +682,11 @@ export default function App() {
             <BookOpen className="h-3.5 w-3.5" />
             Learning
           </button>
+          {internetResearchStatus && (
+            <span className="max-w-48 truncate text-[10px] text-slate-400" title={internetResearchStatus}>
+              {internetResearchStatus}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
