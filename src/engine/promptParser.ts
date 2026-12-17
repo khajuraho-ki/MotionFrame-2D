@@ -2245,7 +2245,7 @@ export function generateSceneFromPrompt(
     }
 
     const displayBp: ActorBlueprint =
-      bp.name === 'Man' && ['ladka', 'boy', 'boys'].includes(m.word)
+      bp.name === 'Man' && ['ladka', 'लड़का', 'लड़के', 'लड़कों', 'boy', 'boys'].includes(m.word)
         ? { ...bp, name: 'Boy' }
         : bp.name === 'Man' && ['patient', 'mareez', 'mriz'].includes(m.word)
           ? { ...bp, name: 'Patient' }
