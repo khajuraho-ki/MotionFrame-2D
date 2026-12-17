@@ -7,6 +7,7 @@ const prompts = [
   'एक लड़का पार्क के बड़े पेड़ के पास चलता है और बंदर डरकर भाग जाता है',
   'A boy runs and jumps in a park',
   'एक बच्चा बारिश में छाता लेकर चलता है',
+  'मरीज़ चिंतित दिखता है, फिर समय पर रिपोर्ट मिलने से राहत महसूस करता है',
 ];
 
 for (const prompt of prompts) {
@@ -34,6 +35,24 @@ const hindiActors = hindiMultiActor.layers.filter((layer) =>
 assert.ok(hindiActors.some((layer) => layer.name === 'Boy'), 'Hindi लड़का should create a Boy layer');
 assert.ok(hindiActors.some((layer) => layer.props.species === 'bird'), 'Hindi चिड़िया should create a bird layer');
 assert.ok(hindiActors.some((layer) => layer.props.species === 'rabbit'), 'Hindi खरगोश should create a rabbit layer');
+
+
+const patientStory = generateSceneFromPrompt(
+  'मरीज़ चिंतित दिखता है, फिर समय पर रिपोर्ट मिलने से राहत महसूस करता है',
+  '16:9',
+  8,
+);
+const worriedPatient = patientStory.layers.find((layer) => layer.name === 'Patient - Worried');
+const relievedPatient = patientStory.layers.find((layer) => layer.name === 'Patient - Relieved');
+assert.ok(worriedPatient, 'Hindi patient prompt should create a worried patient');
+assert.ok(relievedPatient, 'Hindi patient prompt should create a relieved patient');
+assert.equal(worriedPatient.props.expression, 'sad');
+assert.equal(relievedPatient.props.expression, 'happy');
+assert.ok(worriedPatient.keyframes.some((frame) => frame.time === 0.52 && frame.opacity === 1));
+assert.ok(worriedPatient.keyframes.some((frame) => frame.time === 0.62 && frame.opacity === 0));
+assert.ok(relievedPatient.keyframes.some((frame) => frame.time === 0.64 && frame.opacity === 1));
+assert.ok(patientStory.layers.some((layer) => layer.name === 'Medical Report'),
+  'Patient story should show the report arriving');
 
 const base = generateSceneFromPrompt('A boy walks in a park', '16:9', 8);
 const actorIndex = base.layers.findIndex((layer) =>
