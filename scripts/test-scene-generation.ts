@@ -28,6 +28,13 @@ for (const prompt of prompts) {
   }
 }
 
+const hindiMultiActor = generateSceneFromPrompt('एक लड़का पेड़ के पास है, चिड़िया ऊपरी डाली पर बैठी है और खरगोश पास में है', '16:9', 8);
+const hindiActors = hindiMultiActor.layers.filter((layer) =>
+  ['character_human', 'animal'].includes(layer.kind));
+assert.ok(hindiActors.some((layer) => layer.name === 'Boy'), 'Hindi लड़का should create a Boy layer');
+assert.ok(hindiActors.some((layer) => layer.props.species === 'bird'), 'Hindi चिड़िया should create a bird layer');
+assert.ok(hindiActors.some((layer) => layer.props.species === 'rabbit'), 'Hindi खरगोश should create a rabbit layer');
+
 const base = generateSceneFromPrompt('A boy walks in a park', '16:9', 8);
 const actorIndex = base.layers.findIndex((layer) =>
   ['character_human', 'animal', 'robot'].includes(layer.kind));
