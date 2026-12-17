@@ -2113,9 +2113,12 @@ function buildMangoPickingApproachScene(
 export function generateSceneFromPrompt(
   prompt: string,
   aspectRatio: AspectRatio,
-  duration: number
+  duration: number,
+  learningGuidance = ''
 ): AnimationScene {
-  const lower = prompt.normalize('NFC').toLowerCase();
+  // Guidance is used only for visual parsing; the user's original prompt remains
+  // the scene's saved prompt and title source.
+  const lower = `${prompt} ${learningGuidance}`.normalize('NFC').toLowerCase();
   const mentionsMango = hasAny(lower, ['mango', 'aam', 'आम']);
   const mentionsTree = hasAny(lower, ['tree', 'ped', 'पेड़', 'पेड़', 'वृक्ष', 'आम का पेड़', 'mango tree']);
   const mentionsHandTool = hasAny(lower, ['stick', 'wooden stick', 'long stick', 'lakdi', 'lakड़ी', 'लकड़ी', 'लकड़ी', 'slingshot', 'gulel', 'गुलेल']);
