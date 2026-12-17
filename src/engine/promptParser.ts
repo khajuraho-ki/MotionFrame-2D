@@ -129,6 +129,10 @@ const CITY_PLACE_KEYWORDS = [
 const INDOOR_ROOM_KEYWORDS = [
   'chair',
   'kursi',
+  'ghar',
+  'घर',
+  'घर पर',
+  'घर में',
   'table',
   'mez',
   'desk',
@@ -168,6 +172,10 @@ const INDOOR_ROOM_KEYWORDS = [
   'indoor',
   'inside room',
   'ghar me',
+  'ghar par',
+  'घर',
+  'घर पर',
+  'घर में',
   'pathology',
   'pathology lab',
   'pathology laboratory',
@@ -388,7 +396,7 @@ function parseMotionIntent(text: string): MotionIntent {
   let isSpin = false;
   let scaleDelta: number | null = null;
 
-  if (hasAny(text, ['stop', 'ruk', 'ruko', 'ruka', 'freeze', 'still', 'static', 'khada', 'khadi', 'baitha', 'baithi', 'sitting', 'standing'])) {
+  if (hasAny(text, ['stop', 'ruk', 'ruko', 'ruka', 'freeze', 'still', 'static', 'khada', 'khadi', 'baitha', 'baithi', 'sitting', 'standing', 'aaram', 'aaraam', 'relax', 'relaxing', 'rest', 'resting', 'आराम', 'आराम से'])) {
     idleAction = 'none';
   } else if (hasAny(text, ['jump', 'jumping', 'uchhal', 'uchal', 'kud', 'kood', 'hop', 'leap'])) {
     idleAction = 'jump';
@@ -583,7 +591,7 @@ const BUILDING_BLUEPRINTS: BuildingBlueprint[] = [
     accentColor: '#EF4444',
   },
   {
-    keywords: ['house', 'home', 'ghar', 'makan', 'makaan', 'villa', 'bungalow', 'hut', 'jhopdi', 'cottage', 'room', 'kamra', 'apartment'],
+    keywords: ['house', 'home', 'ghar', 'घर', 'मकान', 'makan', 'makaan', 'villa', 'bungalow', 'hut', 'jhopdi', 'cottage', 'room', 'kamra', 'apartment'],
     name: 'Cozy House',
     buildingType: 'house',
     primaryColor: '#FEF3C7',
@@ -1691,7 +1699,7 @@ function buildTitleFromPrompt(prompt: string): string {
 
 const SITTING_KEYWORDS = [
   'baitha', 'baithi', 'baithe', 'baith', 'baithkar', 'baithke',
-  'sitting', 'sits', 'sat', 'seated',
+  'sitting', 'sits', 'sat', 'seated', 'aaram', 'aaraam', 'resting', 'relaxing', 'आराम', 'आराम से',
 ];
 const SLEEPING_KEYWORDS = [
   'so raha', 'so rahi', 'so rahe', 'sota', 'soti',
@@ -1840,7 +1848,8 @@ type FurnitureKind = 'chair' | 'bed' | 'sofa' | 'bench' | 'table' | 'tv_screen' 
 function detectFurnitureKinds(text: string): FurnitureKind[] {
   const found: FurnitureKind[] = [];
   if (hasAny(text, ['bed', 'bistar', 'palang', 'stretcher', 'cot'])) found.push('bed');
-  if (hasAny(text, ['sofa', 'couch'])) found.push('sofa');
+  if (hasAny(text, ['sofa', 'couch', 'सोफा', 'सोफे'])) found.push('sofa');
+  else if (hasAny(text, ['ghar', 'home', 'घर', 'घर पर', 'घर में']) && hasAny(text, ['aaram', 'aaraam', 'relax', 'rest', 'आराम'])) found.push('sofa');
   if (hasAny(text, ['chair', 'kursi', 'stool', 'armchair'])) found.push('chair');
   if (hasAny(text, ['bench'])) found.push('bench');
   if (hasAny(text, ['table', 'mez', 'desk', 'counter'])) found.push('table');
