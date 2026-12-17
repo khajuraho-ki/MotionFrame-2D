@@ -9,6 +9,7 @@ import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
+import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -453,7 +454,9 @@ export default function App() {
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
     const learningGuidance = buildLearningGuidance(prompt);
-    const nextScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
+    const knowledgePack = await loadAnimationKnowledge();
+    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
+    const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
     setSelectedLayerId(null);
     setNormalizedTime(0);
