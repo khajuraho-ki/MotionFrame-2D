@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateSceneFromPrompt } from '../src/engine/promptParser';
+import { understandPrompt } from '../src/engine/aiUnderstanding';
 import { validateAndRepairScene } from '../src/engine/sceneValidator';
 import type { AnimationScene, SceneLayer } from '../src/types/animation';
 
@@ -9,6 +10,29 @@ const prompts = [
   'एक बच्चा बारिश में छाता लेकर चलता है',
   'मरीज़ चिंतित दिखता है, फिर समय पर रिपोर्ट मिलने से राहत महसूस करता है',
 ];
+
+
+const homeSamplePrompt = 'साफ़ यूनिफ़ॉर्म और किट के साथ घर आकर सुरक्षित और आरामदायक तरीके से सैंपल लेते हुए।';
+const homeSampleUnderstanding = understandPrompt(homeSamplePrompt);
+assert.ok(homeSampleUnderstanding.expandedPrompt.includes('Healthcare worker'),
+  'A new Hindi sample-collection prompt should infer a healthcare worker scenario');
+const homeSampleScene = generateSceneFromPrompt(
+  homeSamplePrompt,
+  '16:9',
+  8,
+  homeSampleUnderstanding.expandedPrompt,
+);
+assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Doctor'),
+  'Home sample collection should create a medical worker');
+assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Man' || layer.name === 'Patient'),
+  'Home sample collection should create a patient');
+assert.ok(homeSampleScene.layers.some((layer) => layer.kind === 'chair'),
+  'Home sample collection should include a patient chair');
+assert.ok(homeSampleScene.layers.some((layer) => layer.kind === 'table'),
+  'Home sample collection should include a clean preparation table');
+assert.ok(homeSampleScene.layers.some((layer) => layer.props.headAccessory === 'mask'),
+  'Medical worker should have a face mask');
+
 
 for (const prompt of prompts) {
   const scene = generateSceneFromPrompt(prompt, '16:9', 8);
