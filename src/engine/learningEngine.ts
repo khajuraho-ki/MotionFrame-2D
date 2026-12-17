@@ -83,8 +83,8 @@ export function buildLearningGuidance(prompt: string): string {
   const examples = loadLearningExamples();
   const normalize = (value: string) =>
     value.toLocaleLowerCase().normalize('NFC')
-      .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-      .split(/\\s+/)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .split(/\s+/)
       .filter((word) => word.length >= 3);
 
   const promptWords = new Set(normalize(prompt));
