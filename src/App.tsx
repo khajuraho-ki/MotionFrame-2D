@@ -8,7 +8,7 @@ import { TimelineBar } from './components/TimelineBar';
 import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
-import { clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
+import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -452,7 +452,8 @@ export default function App() {
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
-    const nextScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration);
+    const learningGuidance = buildLearningGuidance(prompt);
+    const nextScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
     commitSceneChange(nextScene);
     setSelectedLayerId(null);
     setNormalizedTime(0);
