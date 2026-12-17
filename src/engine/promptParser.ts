@@ -168,6 +168,15 @@ const INDOOR_ROOM_KEYWORDS = [
   'indoor',
   'inside room',
   'ghar me',
+  'pathology',
+  'pathology lab',
+  'pathology laboratory',
+  'microscope',
+  'माइक्रोस्कोप',
+  'पैथोलॉजी',
+  'प्रयोगशाला',
+  'जांच केंद्र',
+  'जाँच केंद्र',
 ];
 
 function detectEnvironment(
@@ -208,6 +217,8 @@ function detectEnvironment(
   if (isIndoorScene) {
     const isMedicalRoom = hasAny(text, [
       'hospital', 'aspatal', 'haspatal', 'clinic', 'lab', 'laboratory',
+      'pathology', 'pathology lab', 'pathology laboratory', 'microscope', 'माइक्रोस्कोप',
+      'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र',
       'blood', 'sample', 'syringe', 'injection', 'doctor', 'nurse', 'patient', 'ward', 'checkup', 'medicine',
     ]);
     const isClassroom = hasAny(text, ['school', 'college', 'classroom', 'blackboard', 'whiteboard', 'teacher', 'student']);
@@ -619,10 +630,10 @@ const BUILDING_BLUEPRINTS: BuildingBlueprint[] = [
     accentColor: '#FACC15',
   },
   {
-    keywords: ['factory', 'karkhana', 'warehouse', 'lab', 'laboratory'],
-    name: 'Science Lab',
+    keywords: ['pathology lab', 'pathology laboratory', 'pathology', 'पैथोलॉजी लैब', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र', 'factory', 'karkhana', 'warehouse', 'lab', 'laboratory', 'माइक्रोस्कोप'],
+    name: 'Pathology Lab',
     buildingType: 'tower',
-    signText: 'LAB',
+    signText: 'PATHOLOGY LAB',
     primaryColor: '#475569',
     accentColor: '#FB923C',
   },
