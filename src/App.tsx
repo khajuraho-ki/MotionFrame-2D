@@ -11,6 +11,7 @@ import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/prom
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
 import { researchPromptOnInternet } from './engine/internetResearch';
+import { understandPrompt, buildUnderstandingGuidance } from './engine/aiUnderstanding';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -455,13 +456,20 @@ export default function App() {
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
-    setInternetResearchStatus('Internet par research ho rahi hai…');
+    setInternetResearchStatus('AI prompt samajh raha hai aur internet se research kar raha hai…');
+    const understanding = understandPrompt(prompt);
+    const understandingGuidance = buildUnderstandingGuidance(understanding);
     const learningGuidance = buildLearningGuidance(prompt);
     const [research, knowledgePack] = await Promise.all([
       researchPromptOnInternet(prompt),
       loadAnimationKnowledge(),
     ]);
-    const combinedGuidance = [learningGuidance, research.guidance].filter(Boolean).join('\\n');
+    const combinedGuidance = [
+      understanding.expandedPrompt,
+      understandingGuidance,
+      learningGuidance,
+      research.guidance,
+    ].filter(Boolean).join('\\n');
     const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, combinedGuidance);
     const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
@@ -470,10 +478,10 @@ export default function App() {
     setIsPlaying(true);
     setInternetResearchStatus(
       research.status === 'online'
-        ? `Internet research: ${research.sources.length} sources used`
+        ? `AI understood prompt • ${research.sources.length} online references • ${understanding.memoryMatches} related memories`
         : research.status === 'offline'
-          ? 'Internet unavailable — using saved/local knowledge'
-          : 'No matching online reference — using local knowledge'
+          ? `AI understood prompt • Internet unavailable • ${understanding.memoryMatches} related memories used`
+          : `AI understood prompt • Local knowledge used • ${understanding.memoryMatches} related memories`
     );
     return true;
   };
