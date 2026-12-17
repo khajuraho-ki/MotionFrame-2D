@@ -1031,7 +1031,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
   },
   {
     keywords: [
-      'aadmi', 'admi', 'man', 'men', 'boy', 'boys', 'ladka', 'kid', 'kids', 'bacha', 'bachcha',
+      'aadmi', 'admi', 'man', 'men', 'boy', 'boys', 'ladka', 'लड़का', 'लड़के', 'लड़कों', 'बच्चा', 'बच्चे', 'kid', 'kids', 'bacha', 'bachcha',
       'child', 'insan', 'insaan', 'person', 'human', 'bhai', 'beta', 'father', 'papa', 'dad',
       'uncle', 'chacha', 'dost', 'friend', 'patient', 'mareez', 'mriz', 'chor', 'thief', 'driver',
     ],
@@ -1310,7 +1310,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     props: { species: 'dog', primaryColor: '#D97706', secondaryColor: '#FEF3C7', expression: 'excited' },
   },
   {
-    keywords: ['bird', 'birds', 'chidiya', 'panchi', 'parrot', 'tota', 'eagle', 'baaz', 'crow', 'kauwa', 'owl', 'ullu', 'pigeon', 'kabutar', 'bee', 'makkhi'],
+    keywords: ['bird', 'birds', 'chidiya', 'चिड़िया', 'चिड़िया', 'पक्षी', 'पंछी', 'पंछिया', 'panchi', 'parrot', 'tota', 'eagle', 'baaz', 'crow', 'kauwa', 'owl', 'ullu', 'pigeon', 'kabutar', 'bee', 'makkhi'],
     kind: 'animal',
     name: 'Flying Bird',
     size: 13,
@@ -1319,7 +1319,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     props: { species: 'bird', primaryColor: '#38BDF8', secondaryColor: '#BAE6FD', expression: 'happy' },
   },
   {
-    keywords: ['rabbit', 'bunny', 'khargosh', 'mouse', 'chuha', 'squirrel', 'gilahari'],
+    keywords: ['rabbit', 'bunny', 'khargosh', 'खरगोश', 'ससा', 'mouse', 'chuha', 'squirrel', 'gilahari'],
     kind: 'animal',
     name: 'Bunny',
     size: 15,
@@ -2206,7 +2206,7 @@ export function generateSceneFromPrompt(
   // Match all mentioned actors, tracking earliest match position so sentence order & multiple humans work cleanly
   const matchedEntries: Array<{ bp: ActorBlueprint; matchPos: number; matchedWord: string }> = [];
   const DISTINCT_MAN_KEYWORDS = new Set([
-    'ladka', 'boy', 'boys', 'kid', 'kids', 'bacha', 'bachcha', 'child',
+    'ladka', 'लड़का', 'लड़के', 'लड़कों', 'boy', 'boys', 'kid', 'kids', 'bacha', 'bachcha', 'बच्चा', 'बच्चे', 'child',
     'patient', 'mareez', 'mriz', 'chor', 'thief', 'dost', 'friend', 'bhai', 'beta',
   ]);
   const DISTINCT_GIRL_KEYWORDS = new Set([
