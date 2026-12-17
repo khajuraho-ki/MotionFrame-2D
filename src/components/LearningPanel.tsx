@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { BookOpen, Download, Trash2, X } from 'lucide-react';
 import {
   clearLearningExamples,
@@ -34,6 +35,10 @@ export function LearningPanel({
   const [problem, setProblem] = useState('');
   const [expected, setExpected] = useState('');
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (isOpen) setPrompt(currentPrompt);
+  }, [isOpen, currentPrompt]);
+
   const stats = useMemo(() => examples.reduce<Record<string, number>>((acc, item) => {
     acc[item.category] = (acc[item.category] || 0) + 1;
     return acc;
@@ -41,7 +46,7 @@ export function LearningPanel({
 
   if (!isOpen) return null;
 
-  const submit = (event: React.FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!prompt.trim() || !problem.trim() || !expected.trim()) return;
     onSave({ prompt: prompt.trim(), category, problem: problem.trim(), expected: expected.trim() });
