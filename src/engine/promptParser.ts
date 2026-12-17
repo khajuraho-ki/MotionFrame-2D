@@ -3015,7 +3015,7 @@ export function generateSceneFromPrompt(
       };
       generatedScene.layers.splice(patientIndex, 1, worried, relieved);
     }
-    const reportExists = generatedScene.layers.some((layer) => layer.name.toLowerCase().includes('report') || layer.props.heldItem === 'paper');
+    const reportExists = generatedScene.layers.some((layer) => layer.name.toLowerCase().includes('medical report'));
     if (!reportExists) {
       generatedScene.layers.push({
         id: `medical_report_${Date.now()}`,
