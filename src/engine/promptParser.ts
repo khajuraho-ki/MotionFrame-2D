@@ -1856,6 +1856,12 @@ function detectFurnitureKinds(text: string): FurnitureKind[] {
   if (hasAny(text, ['table', 'mez', 'desk', 'counter'])) found.push('table');
   if (hasAny(text, ['tv', 'television', 'screen', 'monitor', 'blackboard', 'whiteboard', 'board'])) found.push('tv_screen');
   if (hasAny(text, ['lamp', 'table lamp', 'floor lamp'])) found.push('lamp');
+  // Medical home-collection scenes always need a comfortable patient seat and a clean preparation surface.
+  if (hasAny(text, ['blood sample', 'sample collection', 'sample collector', 'sample tube']) &&
+      hasAny(text, ['doctor', 'nurse', 'patient', 'medical'])) {
+    if (!found.includes('chair')) found.push('chair');
+    if (!found.includes('table')) found.push('table');
+  }
   return found;
 }
 
