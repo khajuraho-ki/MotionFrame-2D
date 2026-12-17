@@ -22,6 +22,9 @@ const MEMORY_KEY = 'motionframe_ai_knowledge_v1';
 const MAX_MEMORY = 120;
 
 const PHRASE_MAP: Array<[RegExp, string]> = [
+  [/(ghar\s+par|ghar\s+mein|ghar|घर\s+पर|घर\s+में|घर)/gi, ' at home '],
+  [/(aaram\s+karte\s+hue|aaraam\s+karte\s+hue|aaram\s+kar|relaxing|resting|आराम\s+करते\s+हुए|आराम\s+कर रहा|आराम\s+कर रही|आराम)/gi, ' relaxing '],
+  [/(sofe|sofa|couch|सोफे|सोफा)/gi, ' sofa '],
   [/\b(ek|aik)\s+(ladka|ladke|larka)\b/gi, ' boy '],
   [/\b(ladki|ladkee|larki)\b/gi, ' girl '],
   [/\b(bandar|bandarji|langur)\b/gi, ' monkey '],
@@ -55,8 +58,8 @@ const PHRASE_MAP: Array<[RegExp, string]> = [
 ];
 
 const ACTOR_TERMS = ['boy','girl','man','woman','child','doctor','patient','teacher','farmer','police','thief','monkey','cat','dog','lion','tiger','elephant','bird','snake','rabbit','bear','robot','ghost'];
-const ACTION_TERMS = ['walking','running','jumping','flying','climbing','crying','laughing','sleeping','eating','drinking','swimming','dancing','waving','approaches','enters','exits','runs away','falls','picking up','throws','catches','sitting','standing'];
-const OBJECT_TERMS = ['tree','branch','mango','wooden stick','slingshot','ball','bucket','car','bus','bicycle','house','hospital','school','chair','table','bed','umbrella','book','phone','flower','river','mountain'];
+const ACTION_TERMS = ['walking','running','jumping','flying','climbing','crying','laughing','sleeping','eating','drinking','swimming','dancing','waving','approaches','enters','exits','runs away','falls','picking up','throws','catches','sitting','standing','relaxing'];
+const OBJECT_TERMS = ['tree','branch','mango','wooden stick','slingshot','ball','bucket','car','bus','bicycle','house','hospital','school','chair','table','bed','sofa','home','umbrella','book','phone','flower','river','mountain'];
 
 function wordsFrom(text: string, terms: string[]): string[] {
   const lower = text.toLocaleLowerCase();
