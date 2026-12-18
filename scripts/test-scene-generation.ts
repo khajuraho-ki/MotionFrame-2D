@@ -116,4 +116,22 @@ exitActor.keyframes[0].x = -12;
 const exitRepaired = validateAndRepairScene(exitScene);
 assert.equal(exitRepaired.layers[actorIndex].keyframes[0].x, -12);
 
+const resultDelivery = generateSceneFromPrompt(
+  'जल्द ही व्यक्ति को मोबाइल/रिपोर्ट मिलती है और चेहरे पर सुकून की मुस्कान दिखती है। स्क्रीन पर *"Home Sample Collection • Fast & Accurate Reports"* का संदेश आता है।',
+  '16:9',
+  8,
+);
+assert.ok(resultDelivery.layers.some((layer) =>
+  layer.name === 'Person - Happy with Result' && layer.props.expression === 'happy' && layer.props.heldItem === 'phone'),
+  'Result-delivery prompt should show the person smiling with a phone');
+assert.ok(resultDelivery.layers.some((layer) =>
+  layer.name === 'Delivered Medical Report' && layer.props.text === 'REPORT READY'),
+  'Result-delivery prompt should show the delivered report');
+assert.ok(resultDelivery.layers.some((layer) =>
+  layer.kind === 'title_text' && layer.props.text === 'Home Sample Collection •'),
+  'Result-delivery prompt should show the first exact slogan line');
+assert.ok(resultDelivery.layers.some((layer) =>
+  layer.kind === 'title_text' && layer.props.text === 'Fast & Accurate Reports'),
+  'Result-delivery prompt should show the second exact slogan line');
+
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
