@@ -3085,6 +3085,82 @@ export function generateSceneFromPrompt(
       });
     }
   }
+  // Result-delivery ending: the patient receives a phone/report and visibly
+  // changes to a relieved smile. Keep the slogan as two title lines so it fits
+  // the canvas instead of being clipped as one long text string.
+  const receivesMedicalResult =
+    hasAny(lower, ['व्यक्ति', 'आदमी', 'इंसान', 'person', 'patient', 'मरीज़', 'मरीज']) &&
+    hasAny(lower, ['रिपोर्ट', 'report', 'मोबाइल', 'mobile', 'phone']) &&
+    hasAny(lower, ['मिलती', 'मिलता', 'मिले', 'प्राप्त', 'receive', 'received', 'gets', 'delivered']) &&
+    hasAny(lower, ['सुकून', 'राहत', 'मुस्कान', 'मुस्कुर', 'smile', 'happy', 'relief', 'relieved']);
+  if (receivesMedicalResult) {
+    const personIndex = generatedScene.layers.findIndex((layer) => layer.kind === 'character_human');
+    if (personIndex >= 0) {
+      const person = generatedScene.layers[personIndex];
+      const firstFrame = person.keyframes[0];
+      const lastFrame = person.keyframes[person.keyframes.length - 1];
+      generatedScene.layers[personIndex] = {
+        ...person,
+        name: 'Person - Waiting',
+        keyframes: [
+          { ...firstFrame, time: 0, opacity: 1 },
+          { ...lastFrame, time: 0.5, opacity: 1 },
+          { ...lastFrame, time: 0.62, opacity: 0 },
+        ],
+      };
+      generatedScene.layers.push({
+        ...person,
+        id: `${person.id}_happy_result`,
+        name: 'Person - Happy with Result',
+        zIndex: person.zIndex + 2,
+        props: { ...person.props, expression: 'happy', heldItem: 'phone' },
+        keyframes: [
+          { ...firstFrame, time: 0, opacity: 0 },
+          { ...lastFrame, time: 0.52, opacity: 0 },
+          { ...lastFrame, time: 0.66, opacity: 1 },
+          { ...lastFrame, time: 1, opacity: 1 },
+        ],
+      });
+    }
+    generatedScene.layers.push({
+      id: `delivered_medical_report_${Date.now()}`,
+      name: 'Delivered Medical Report',
+      kind: 'prop_badge',
+      visible: true,
+      zIndex: 32,
+      size: 12,
+      flipX: false,
+      props: { primaryColor: '#2563EB', secondaryColor: '#FFFFFF', text: 'REPORT READY' },
+      keyframes: [
+        { time: 0, x: 76, y: 62, scale: 0.65, rotation: -5, opacity: 0, easing: 'linear' },
+        { time: 0.5, x: 76, y: 62, scale: 0.65, rotation: -5, opacity: 0, easing: 'linear' },
+        { time: 0.68, x: 76, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 1, x: 76, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
+    const sloganLines = ['Home Sample Collection •', 'Fast & Accurate Reports'];
+    sloganLines.forEach((text, index) => {
+      generatedScene.layers.push({
+        id: `home_sample_slogan_${index}_${Date.now()}`,
+        name: `Home Sample Slogan ${index + 1}`,
+        kind: 'title_text',
+        visible: true,
+        zIndex: 45 + index,
+        size: 3.5,
+        flipX: false,
+        props: { primaryColor: '#FFFFFF', secondaryColor: '#0F172A', text },
+        keyframes: [
+          { time: 0, x: 50, y: 12 + index * 7, scale: 0.9, rotation: 0, opacity: 0, easing: 'linear' },
+          { time: 0.68, x: 50, y: 12 + index * 7, scale: 0.9, rotation: 0, opacity: 0, easing: 'linear' },
+          { time: 0.82, x: 50, y: 12 + index * 7, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+          { time: 1, x: 50, y: 12 + index * 7, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        ],
+        motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+      });
+    });
+  }
+
   return validateAndRepairScene(generatedScene);
 }
 function findBestTargetLayerIds(scene: AnimationScene, lower: string, selectedLayerId: string | null): string[] {
