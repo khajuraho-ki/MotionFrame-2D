@@ -2338,6 +2338,92 @@ export function generateSceneFromPrompt(
 
   const layers: SceneLayer[] = makeSceneryLayers(environment, Boolean(featuredBuilding), lower);
 
+  // Dedicated pathology-lab set dressing. Indoor environments intentionally
+  // skip outdoor scenery, so add visible laboratory furniture/equipment here.
+  const isPathologyLabScene =
+    hasAny(lower, ['lab', 'laboratory', 'pathology', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र']) &&
+    hasAny(lower, ['sample', 'sampal', 'blood', 'test', 'process', 'processing', 'रिपोर्ट', 'report', 'सैंपल', 'नमूना', 'जांच', 'जाँच']);
+  if (isPathologyLabScene) {
+    const addLabProp = (
+      name: string,
+      x: number,
+      y: number,
+      size: number,
+      customShapes: NonNullable<SceneLayer['props']['customShapes']>,
+      zIndex = 2,
+      idleAction: SceneLayer['motionBehavior']['idleAction'] = 'none'
+    ) => {
+      layers.push({
+        id: `lab_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now()}_${layers.length}`,
+        name,
+        kind: 'custom_shape',
+        visible: true,
+        zIndex,
+        size,
+        flipX: false,
+        props: { primaryColor: '#E2E8F0', customShapes },
+        keyframes: [
+          { time: 0, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+          { time: 1, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        ],
+        motionBehavior: { idleAction, actionSpeed: 0.7, actionAmplitude: 0.2, trailEffect: 'none', squashStretch: false },
+      });
+    };
+
+    // Wall cabinets and a clearly identifiable pathology-lab sign.
+    addLabProp('Upper Lab Cabinets', 50, 27, 74, [
+      { shape: 'rect', cx: 0, cy: 0, w: 96, h: 30, fill: '#DCEAF2', stroke: '#78909C', strokeWidth: 2 },
+      { shape: 'rect', cx: -31, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
+      { shape: 'rect', cx: 0, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
+      { shape: 'rect', cx: 31, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
+    ], 2);
+    addLabProp('PATHOLOGY LAB Sign', 82, 22, 30, [
+      { shape: 'rect', cx: 0, cy: 0, w: 96, h: 38, fill: '#FFFFFF', stroke: '#0F766E', strokeWidth: 3 },
+      { shape: 'rect', cx: -34, cy: 0, w: 8, h: 26, fill: '#DC2626' },
+      { shape: 'rect', cx: -34, cy: 0, w: 26, h: 8, fill: '#DC2626' },
+    ], 3);
+    // Long laboratory workbench across the rear of the room.
+    addLabProp('Laboratory Workbench', 67, 76, 76, [
+      { shape: 'rect', cx: 0, cy: -10, w: 100, h: 12, fill: '#F8FAFC', stroke: '#64748B', strokeWidth: 2 },
+      { shape: 'rect', cx: -38, cy: 17, w: 7, h: 42, fill: '#94A3B8' },
+      { shape: 'rect', cx: 38, cy: 17, w: 7, h: 42, fill: '#94A3B8' },
+      { shape: 'rect', cx: 0, cy: 0, w: 86, h: 4, fill: '#CBD5E1' },
+    ], 4);
+    // Automated sample analyzer with a visible display and sample tray.
+    addLabProp('Sample Analyzer', 67, 57, 27, [
+      { shape: 'rect', cx: 0, cy: 5, w: 70, h: 66, fill: '#E2E8F0', stroke: '#475569', strokeWidth: 2 },
+      { shape: 'rect', cx: 0, cy: -12, w: 48, h: 23, fill: '#0F172A', stroke: '#64748B', strokeWidth: 2 },
+      { shape: 'rect', cx: 0, cy: -12, w: 39, h: 14, fill: '#67E8F9' },
+      { shape: 'rect', cx: 0, cy: 27, w: 52, h: 12, fill: '#94A3B8' },
+      { shape: 'circle', cx: -20, cy: 27, r: 4, fill: '#DC2626' },
+      { shape: 'circle', cx: -7, cy: 27, r: 4, fill: '#2563EB' },
+      { shape: 'circle', cx: 6, cy: 27, r: 4, fill: '#16A34A' },
+    ], 6);
+    // Sample rack and multiple labelled tubes.
+    addLabProp('Blood Sample Tube Rack', 25, 61, 22, [
+      { shape: 'rect', cx: 0, cy: 17, w: 88, h: 13, fill: '#334155', stroke: '#0F172A', strokeWidth: 2 },
+      ...[-30, -15, 0, 15, 30].map((cx) => ({ shape: 'rect' as const, cx, cy: -1, w: 9, h: 38, fill: '#F8FAFC', stroke: '#64748B', strokeWidth: 1.5 })),
+      ...[-30, -15, 0, 15, 30].map((cx) => ({ shape: 'rect' as const, cx, cy: -15, w: 9, h: 9, fill: '#DC2626' })),
+    ], 6);
+    // Microscope and computer/report station.
+    addLabProp('Microscope', 43, 57, 24, [
+      { shape: 'rect', cx: 0, cy: 27, w: 72, h: 10, fill: '#334155' },
+      { shape: 'rect', cx: 6, cy: 5, w: 12, h: 43, fill: '#475569' },
+      { shape: 'rect', cx: -7, cy: -17, w: 42, h: 10, fill: '#0F766E' },
+      { shape: 'circle', cx: 7, cy: 1, r: 12, fill: '#0F766E' },
+      { shape: 'rect', cx: -16, cy: 15, w: 42, h: 7, fill: '#94A3B8' },
+    ], 7);
+    addLabProp('Computer and Digital Report', 89, 57, 25, [
+      { shape: 'rect', cx: 0, cy: -4, w: 74, h: 50, fill: '#334155', stroke: '#0F172A', strokeWidth: 2 },
+      { shape: 'rect', cx: 0, cy: -5, w: 64, h: 39, fill: '#DBF4FF' },
+      { shape: 'rect', cx: -15, cy: -14, w: 25, h: 3, fill: '#0F766E' },
+      { shape: 'rect', cx: -15, cy: -5, w: 38, h: 3, fill: '#2563EB' },
+      { shape: 'rect', cx: -15, cy: 4, w: 31, h: 3, fill: '#16A34A' },
+      { shape: 'rect', cx: 0, cy: 27, w: 12, h: 12, fill: '#64748B' },
+      { shape: 'rect', cx: 0, cy: 35, w: 48, h: 5, fill: '#475569' },
+    ], 7);
+  }
+
   // Place featured outdoor building if present
   if (featuredBuilding) {
     const buildingX = isSteppingOut && !hasVehicle ? 24 : 76;
