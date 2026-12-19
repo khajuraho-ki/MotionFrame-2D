@@ -178,6 +178,7 @@ const INDOOR_ROOM_KEYWORDS = [
   'घर पर',
   'घर में',
   'pathology',
+  'लैब',
   'pathology lab',
   'pathology laboratory',
   'microscope',
@@ -227,7 +228,7 @@ function detectEnvironment(
     const isMedicalRoom = hasAny(text, [
       'hospital', 'aspatal', 'haspatal', 'clinic', 'lab', 'laboratory',
       'pathology', 'pathology lab', 'pathology laboratory', 'microscope', 'माइक्रोस्कोप',
-      'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र',
+      'पैथोलॉजी', 'लैब', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र',
       'blood', 'sample', 'syringe', 'injection', 'doctor', 'nurse', 'patient', 'ward', 'checkup', 'medicine',
     ]);
     const isClassroom = hasAny(text, ['school', 'college', 'classroom', 'blackboard', 'whiteboard', 'teacher', 'student']);
@@ -2341,8 +2342,8 @@ export function generateSceneFromPrompt(
   // Dedicated pathology-lab set dressing. Indoor environments intentionally
   // skip outdoor scenery, so add visible laboratory furniture/equipment here.
   const isPathologyLabScene =
-    hasAny(lower, ['lab', 'laboratory', 'pathology', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र']) &&
-    hasAny(lower, ['sample', 'sampal', 'blood', 'test', 'process', 'processing', 'रिपोर्ट', 'report', 'सैंपल', 'नमूना', 'जांच', 'जाँच']);
+    hasAny(lower, ['lab', 'लैब', 'laboratory', 'pathology', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र']) &&
+    hasAny(lower, ['sample', 'sampal', 'blood', 'test', 'process', 'processing', 'प्रोसेस', 'प्रोसेसिंग', 'रिपोर्ट', 'report', 'सैंपल', 'नमूना', 'जांच', 'जाँच']);
   if (isPathologyLabScene) {
     const addLabProp = (
       name: string,
