@@ -18,6 +18,10 @@ interface StoredUnderstanding {
   savedAt: number;
 }
 
+import { matchEntities } from './lexicon/resolver';
+import { VERBS } from './lexicon/entities';
+import { findWord, normalizeText } from './lexicon/text';
+
 const MEMORY_KEY = 'motionframe_ai_knowledge_v1';
 const MAX_MEMORY = 120;
 
@@ -120,9 +124,15 @@ export function understandPrompt(prompt: string): PromptUnderstanding {
   const scenarioGuidance = inferScenarioContext(original);
   if (scenarioGuidance) expanded = `${expanded}. ${scenarioGuidance}`;
 
-  const actors = wordsFrom(expanded, ACTOR_TERMS);
-  const actions = wordsFrom(expanded, ACTION_TERMS);
-  const objects = wordsFrom(expanded, OBJECT_TERMS);
+  const entityMatches = matchEntities(original);
+  const lexiconActors = entityMatches.filter(({ entity }) => entity.role === 'person').map(({ entity }) => entity.name);
+  const lexiconObjects = entityMatches.filter(({ entity }) => entity.role !== 'person').map(({ entity }) => entity.name);
+  const actors = Array.from(new Set([...wordsFrom(expanded, ACTOR_TERMS), ...lexiconActors]));
+  const actions = Array.from(new Set([
+    ...wordsFrom(expanded, ACTION_TERMS),
+    ...VERBS.filter((rule) => findWord(normalizeText(original), rule.words) >= 0).map((rule) => rule.action),
+  ]));
+  const objects = Array.from(new Set([...wordsFrom(expanded, OBJECT_TERMS), ...lexiconObjects]));
   const memory = loadMemory();
   const promptTokens = new Set(expanded.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2));
   const memoryMatches = memory.filter((entry) => {
