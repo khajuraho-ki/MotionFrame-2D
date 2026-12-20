@@ -724,6 +724,24 @@ interface ActorBlueprint {
 const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
   // Specific human roles first so they override generic "man/boy"
   {
+    keywords: ['security guard', 'security', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'सिक्योरिटी'],
+    kind: 'character_human',
+    name: 'Security Guard',
+    size: 22,
+    defaultY: 69,
+    defaultAction: 'wave',
+    props: {
+      style: 'police',
+      primaryColor: '#1E3A8A',
+      secondaryColor: '#0F172A',
+      skinColor: '#FDBA74',
+      hairColor: '#1E1B4B',
+      accentColor: '#FACC15',
+      accessory: 'cap',
+      expression: 'focused',
+    },
+  },
+  {
     keywords: ['doctor', 'dr', 'vaidya', 'surgeon', 'nurse', 'physician'],
     kind: 'character_human',
     name: 'Doctor',
@@ -3090,6 +3108,33 @@ export function generateSceneFromPrompt(
     if (!layers.some((layer) => layer.kind === 'table')) {
       layers.push(makeFurnitureLayer('table', 16, 72, { zIndex: 3, size: 18, style: 'lab' }));
     }
+  }
+
+  // Salary statements should become a visible on-screen salary card.
+  const salaryMatch = prompt.match(/(?:₹|rs\\.?\\s*)?\\s*(\\d[\\d,]*)\\s*(?:रुपये|रुपए|रु\\.?| रुपये)?/i);
+  const mentionsSalary = hasAny(lower, ['salary', 'sैलरी', 'सैलरी', 'वेतन', 'मासिक वेतन', 'monthly pay', 'per month', 'प्रतिमाह', 'महीने की']);
+  if (mentionsSalary && salaryMatch) {
+    const salaryAmount = salaryMatch[1].replace(/,/g, '');
+    layers.push({
+      id: `security_salary_${Date.now()}`,
+      name: 'Monthly Salary ₹' + Number(salaryAmount).toLocaleString('en-IN'),
+      kind: 'prop_badge',
+      visible: true,
+      zIndex: 35,
+      size: 13,
+      flipX: false,
+      props: {
+        primaryColor: '#0F766E',
+        secondaryColor: '#FFFFFF',
+        text: 'MONTHLY SALARY  ₹' + Number(salaryAmount).toLocaleString('en-IN'),
+      },
+      keyframes: [
+        { time: 0, x: 50, y: 18, scale: 0.75, rotation: 0, opacity: 0, easing: 'linear' },
+        { time: 0.18, x: 50, y: 18, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 1, x: 50, y: 18, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
   }
 
   const generatedScene = validateAndRepairScene({
