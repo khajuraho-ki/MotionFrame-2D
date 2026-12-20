@@ -7,7 +7,7 @@ import { TemplatesDrawer } from './components/TemplatesDrawer';
 import { TimelineBar } from './components/TimelineBar';
 import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
-import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/promptParser';
+import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/sceneGenerator';
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
 import { researchPromptOnInternet } from './engine/internetResearch';
