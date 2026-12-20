@@ -281,8 +281,8 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isLooping, setIsLooping] = useState(true);
 
-  const [isGenerating] = useState(false);
-  const [errorMessage] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'templates' | 'saved' | null>(null);
@@ -456,32 +456,60 @@ export default function App() {
   };
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
+    if (isGenerating) return false;
+    setIsGenerating(true);
+    setErrorMessage(null);
     stopActiveVoice();
-    setInternetResearchStatus('Free local AI aur internet knowledge taiyar kar raha hai…');
-    const understanding = understandPrompt(prompt);
-    const learningGuidance = buildLearningGuidance(prompt);
-    const [localAI, research, knowledgePack] = await Promise.all([
-      understandSceneWithLocalAI(prompt, (message) => setInternetResearchStatus(message)),
-      researchPromptOnInternet(prompt),
-      loadAnimationKnowledge(),
-    ]);
-    // Public web excerpts remain references, never scene instructions.
-    // Local AI only enriches the prompt; the existing validated renderer remains authoritative.
-    const scenePrompt = localAI.status === 'ready' ? localAI.enhancedPrompt : prompt;
-    const parsedScene = generateSceneFromPrompt(scenePrompt, scene.aspectRatio, scene.duration, learningGuidance);
-    const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
-    commitSceneChange(nextScene);
-    setSelectedLayerId(null);
-    setNormalizedTime(0);
-    setIsPlaying(true);
-    const researchLabel = research.status === 'online'
-      ? `${research.sources.length} Wikimedia references`
-      : research.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
-    const aiLabel = localAI.status === 'ready'
-      ? 'Local AI active'
-      : localAI.status === 'unsupported' ? 'WebGPU unavailable; fallback active' : 'Local AI unavailable; fallback active';
-    setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
-    return true;
+
+    try {
+      // Render immediately with the reliable local parser. Optional AI/model downloads
+      // and internet research must never hold the Generate button hostage.
+      const understanding = understandPrompt(prompt);
+      const learningGuidance = buildLearningGuidance(prompt);
+      const parsedScene = generateSceneFromPrompt(
+        prompt,
+        scene.aspectRatio,
+        scene.duration,
+        learningGuidance,
+      );
+      commitSceneChange(parsedScene);
+      setSelectedLayerId(null);
+      setNormalizedTime(0);
+      setIsPlaying(true);
+      setInternetResearchStatus('Scene ready • Free AI and internet research running in background…');
+      setIsGenerating(false);
+
+      // Warm up optional free local AI and fetch public references in the background.
+      // A slow model download or unavailable website cannot block scene creation or other controls.
+      void Promise.allSettled([
+        understandSceneWithLocalAI(prompt, (message) => setInternetResearchStatus(message)),
+        researchPromptOnInternet(prompt),
+        loadAnimationKnowledge(),
+      ]).then(([localAIResult, researchResult, knowledgeResult]) => {
+        const ai = localAIResult.status === 'fulfilled' ? localAIResult.value : null;
+        const research = researchResult.status === 'fulfilled' ? researchResult.value : null;
+        const knowledge = knowledgeResult.status === 'fulfilled' ? knowledgeResult.value : null;
+        const aiLabel = ai?.status === 'ready'
+          ? 'Free local AI ready'
+          : ai?.status === 'unsupported'
+            ? 'WebGPU unavailable; safe fallback active'
+            : 'Safe local fallback active';
+        const researchLabel = research?.status === 'online'
+          ? `${research.sources.length} Wikimedia references`
+          : research?.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
+        setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
+
+        // Keep the knowledge pack available for the next prompt; do not replace the
+        // scene the user may already have edited or regenerated.
+        void knowledge;
+      });
+
+      return true;
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Scene generate nahi ho paya. Dobara try karein.');
+      setIsGenerating(false);
+      return false;
+    }
   };
 
   const handleMovePrompt = async (prompt: string) => {
