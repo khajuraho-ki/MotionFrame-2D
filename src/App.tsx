@@ -469,7 +469,7 @@ export default function App() {
       understandingGuidance,
       learningGuidance,
       research.guidance,
-    ].filter(Boolean).join('\\n');
+    ].filter(Boolean).join('\n');
     const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, combinedGuidance);
     const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
@@ -478,10 +478,10 @@ export default function App() {
     setIsPlaying(true);
     setInternetResearchStatus(
       research.status === 'online'
-        ? `AI understood prompt • ${research.sources.length} online references • ${understanding.memoryMatches} related memories`
+        ? `Prompt understood • ${research.sources.length} Wikimedia references • ${understanding.memoryMatches} local memories`
         : research.status === 'offline'
-          ? `AI understood prompt • Internet unavailable • ${understanding.memoryMatches} related memories used`
-          : `AI understood prompt • Local knowledge used • ${understanding.memoryMatches} related memories`
+          ? `Prompt understood • Internet lookup unavailable • ${understanding.memoryMatches} local memories used`
+          : `Prompt understood • Local knowledge used • ${understanding.memoryMatches} local memories`
     );
     return true;
   };
