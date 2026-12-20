@@ -152,6 +152,13 @@ assert.equal(astronautScene.environment.groundStyle, 'space', 'Astronaut prompt 
 assert.ok(astronautScene.layers.some((layer) => layer.name === 'Planted Mission Flag'),
   'Moon-landing scene must show a planted flag');
 
+const salaryGuardScene = generateSceneFromPrompt('रोहित 9,000 रुपये की सैलरी पर सिक्योरिटी गार्ड है।', '16:9', 8);
+assert.ok(salaryGuardScene.layers.some((layer) => layer.name === 'Security Guard'),
+  'Salary prompt must visibly create the security guard character');
+assert.ok(salaryGuardScene.layers.some((layer) =>
+  layer.kind === 'prop_badge' && layer.props.text?.includes('₹9,000')),
+  'Salary prompt must display the exact monthly salary amount');
+
 const scientistScene = generateSceneFromPrompt('एक वैज्ञानिक प्रयोगशाला में नया रोबोट बना रहा है', '16:9', 8);
 assert.ok(scientistScene.layers.some((layer) => layer.name === 'Scientist'), 'Scientist prompt must create a scientist');
 assert.equal(scientistScene.environment.groundStyle, 'floor', 'Laboratory prompt must create an indoor lab background');
