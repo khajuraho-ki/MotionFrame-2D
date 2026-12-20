@@ -30,6 +30,7 @@ const shape = (id: string, name: string, words: string[], size: number, extra: P
 
 export const ENTITIES: Entity[] = [
   // ---------- People & professions (reuse existing human styles with new outfits) ----------
+  human('security_guard', 'Security Guard', ['security guard', 'security officer', 'guard', 'chowkidar', 'chaukidar', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान'], { style: 'police', primaryColor: '#1E3A8A', secondaryColor: '#0F172A', accentColor: '#FACC15', headAccessory: 'cap', expression: 'focused' }),
   human('firefighter', 'Firefighter', ['firefighter', 'fireman', 'fire fighter', 'damkalwala', 'दमकलकर्मी', 'फायरमैन', 'अग्निशमन'], { style: 'police', primaryColor: '#DC2626', secondaryColor: '#1E293B', accentColor: '#FACC15', headAccessory: 'cap' }),
   human('pilot', 'Pilot', ['pilot', 'paaylat', 'पायलट', 'विमान चालक'], { style: 'police', primaryColor: '#1E3A8A', secondaryColor: '#0F172A', accentColor: '#FACC15', headAccessory: 'cap' }),
   human('soldier', 'Soldier', ['soldier', 'jawan', 'sainik', 'जवान', 'सैनिक', 'फौजी'], { style: 'police', primaryColor: '#4D7C0F', secondaryColor: '#365314', accentColor: '#FACC15', headAccessory: 'cap', expression: 'focused' }),
@@ -51,7 +52,7 @@ export const ENTITIES: Entity[] = [
   // ---------- Food ----------
   shape('apple', 'Apple', ['apple', 'seb', 'सेब'], 11),
   shape('banana', 'Banana', ['banana', 'kela', 'केला'], 12),
-  shape('orange', 'Orange', ['orange', 'santra', 'narangi fal', 'संतरा'], 11),
+  shape('orange', 'Orange', ['orange fruit', 'an orange', 'eat orange', 'santra', 'narangi fal', 'संतरा'], 11),
   shape('watermelon', 'Watermelon', ['watermelon', 'tarbooz', 'tarbuj', 'तरबूज', 'तरबूज़'], 14),
   shape('pizza', 'Pizza', ['pizza', 'पिज़्ज़ा', 'पिज्जा'], 13),
   shape('burger', 'Burger', ['burger', 'बर्गर'], 13),
@@ -95,7 +96,7 @@ export const ENTITIES: Entity[] = [
   shape('crown', 'Crown', ['crown', 'mukut', 'ताज', 'मुकुट'], 11, { y: 70 }),
   shape('trophy', 'Trophy', ['trophy', 'ट्रॉफी'], 14, { y: 72 }),
   shape('drum', 'Drum', ['drum', 'dhol', 'tabla', 'dholak', 'ढोल', 'तबला', 'ढोलक'], 15, { y: 72 }),
-  shape('piano', 'Piano', ['piano', 'keyboard', 'harmonium', 'पियानो', 'हारमोनियम'], 20, { y: 70 }),
+  shape('piano', 'Piano', ['piano', 'harmonium', 'पियानो', 'हारमोनियम'], 20, { y: 70 }),
   shape('diya', 'Diya', ['deepak', 'deepawali', 'diwali', 'दीपक', 'दीया', 'दिवाली', 'दीवाली'], 10, { y: 75, action: 'pulse' }),
   shape('candle', 'Candle', ['candle', 'mombatti', 'मोमबत्ती'], 9, { y: 74, action: 'pulse' }),
   shape('bell', 'Bell', ['bell', 'ghanti', 'घंटी', 'घण्टी'], 11, { y: 66, action: 'shake' }),
@@ -106,9 +107,9 @@ export const ENTITIES: Entity[] = [
   shape('signboard', 'Sign Board', ['signboard', 'sign board', 'notice board', 'साइन बोर्ड'], 18, { y: 68 }),
   shape('pencil', 'Pencil', ['pencil', 'pen', 'kalam', 'कलम', 'पेंसिल'], 12, { y: 70 }),
   shape('schoolbag', 'School Bag', ['school bag', 'schoolbag', 'basta', 'बस्ता', 'स्कूल बैग'], 13, { y: 73 }),
-  shape('lightbulb', 'Light Bulb', ['light bulb', 'bulb', 'idea', 'बल्ब'], 12, { y: 40, action: 'pulse' }),
+  shape('lightbulb', 'Light Bulb', ['light bulb', 'bulb', 'बल्ब'], 12, { y: 40, action: 'pulse' }),
   shape('swing', 'Swing', ['swing', 'jhoola', 'jhula', 'झूला'], 24, { y: 64, action: 'sway' }),
-  shape('slide', 'Slide', ['slide', 'phisalpatti', 'फिसलपट्टी'], 20, { y: 68 }),
+  shape('slide', 'Slide', ['playground slide', 'phisalpatti', 'फिसलपट्टी'], 20, { y: 68 }),
   { id: 'umbrella_obj', name: 'Umbrella', words: ['open umbrella'], role: 'prop', shape: 'umbrella_obj', size: 16, y: 70 },
 ];
 
