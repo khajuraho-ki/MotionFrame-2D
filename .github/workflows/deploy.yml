@@ -32,6 +32,9 @@ jobs:
       - name: Validate animation knowledge pack
         run: npm run validate:knowledge
 
+      - name: Lexicon regression tests
+        run: npm run test:lexicon
+
       - name: TypeScript check
         run: npm run lint
 
