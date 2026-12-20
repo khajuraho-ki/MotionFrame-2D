@@ -121,6 +121,21 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
     ], 7));
   }
 
+  // Eiffel Tower fantasy flight: the landmark stays grounded while both characters fly above it.
+  if (has('eiffel tower', 'tour eiffel', 'एफिल टावर', 'एफ़िल टावर', 'एफिल टॉवर', 'एफ़िल टॉवर') &&
+      has('superhero', 'super hero', 'superman', 'superwoman', 'सुपरहीरो', 'सुपर हीरो') &&
+      has('dragon', 'ड्रैगन', 'अजगर')) {
+    scene.environment = { ...scene.environment, groundStyle: 'city', groundColor: '#334155', groundAccent: '#475569',
+      skyTop: '#0EA5E9', skyBottom: '#BAE6FD', celestialType: 'sun', atmosphere: 'clouds', atmosphereIntensity: 0.35 };
+    moveLayer('Eiffel Tower', 50, 76, 4);
+    moveLayer('Superhero', 34, 28, 10);
+    moveLayer('Dragon', 72, 23, 11);
+    for (const name of ['Superhero', 'Dragon']) {
+      const i = layers.findIndex((layer) => layer.name === name);
+      if (i >= 0) layers[i] = { ...layers[i], motionBehavior: { ...layers[i].motionBehavior, idleAction: 'fly', trailEffect: 'sparkles', actionSpeed: 1.1 } };
+    }
+  }
+
   return { ...scene, layers, updatedAt: Date.now() };
 }
 
