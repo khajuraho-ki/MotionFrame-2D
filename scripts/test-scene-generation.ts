@@ -139,13 +139,27 @@ const farmerScene = generateSceneFromPrompt('एक किसान ट्रै
 assert.ok(farmerScene.layers.some((layer) => layer.name === 'Farmer'), 'Farmer prompt must create a farmer, not only a tractor');
 assert.ok(farmerScene.layers.some((layer) => layer.name === 'Tractor'), 'Farmer prompt must create the tractor');
 assert.equal(farmerScene.environment.groundStyle, 'grass', 'Farmer prompt must use a green farm/field background');
+assert.ok(farmerScene.layers.some((layer) => layer.name === 'Fresh Ploughed Field Furrows'),
+  'Ploughing scene must show visible field furrows');
+assert.ok(farmerScene.layers.find((layer) => layer.name === 'Farmer')!.keyframes[0].x > 50,
+  'Farmer should be composed beside/on the tractor, not far away from it');
+assert.equal(farmerScene.layers.find((layer) => layer.name === 'Farmer')!.props.pose, 'sitting',
+  'Farmer should be seated as the tractor driver');
 
 const astronautScene = generateSceneFromPrompt('एक अंतरिक्ष यात्री चाँद पर उतरकर झंडा लगा रहा है', '16:9', 8);
 assert.ok(astronautScene.layers.some((layer) => layer.name === 'Astronaut'), 'Hindi astronaut prompt must create an astronaut');
 assert.equal(astronautScene.environment.groundStyle, 'space', 'Astronaut prompt must create a space environment');
+assert.ok(astronautScene.layers.some((layer) => layer.name === 'Planted Mission Flag'),
+  'Moon-landing scene must show a planted flag');
 
 const scientistScene = generateSceneFromPrompt('एक वैज्ञानिक प्रयोगशाला में नया रोबोट बना रहा है', '16:9', 8);
 assert.ok(scientistScene.layers.some((layer) => layer.name === 'Scientist'), 'Scientist prompt must create a scientist');
 assert.equal(scientistScene.environment.groundStyle, 'floor', 'Laboratory prompt must create an indoor lab background');
+assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot'),
+  'Scientist building a robot must show the robot');
+assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot Assembly Workbench'),
+  'Robot-building scene must include a workbench');
+assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot Assembly Tool Arm'),
+  'Robot-building scene must include assembly equipment');
 
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
