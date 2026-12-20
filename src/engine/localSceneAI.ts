@@ -30,7 +30,7 @@ function safeStringList(value: unknown, maxItems: number): string[] {
     .slice(0, maxItems);
 }
 
-function parsePlan(raw: string): LocalScenePlan | null {
+export function parseLocalScenePlan(raw: string): LocalScenePlan | null {
   const cleaned = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '');
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
@@ -41,9 +41,9 @@ function parsePlan(raw: string): LocalScenePlan | null {
       actors: safeStringList(data.actors, 6),
       actions: safeStringList(data.actions, 8),
       objects: safeStringList(data.objects, 10),
-      environment: typeof data.environment === 'string' ? data.environment.slice(0, 180) : '',
+      environment: typeof data.environment === 'string' ? data.environment.replace(/[<>\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180) : '',
       sequence: safeStringList(data.sequence, 8),
-      composition: typeof data.composition === 'string' ? data.composition.slice(0, 180) : '',
+      composition: typeof data.composition === 'string' ? data.composition.replace(/[<>\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180) : '',
     };
     if (!plan.actors.length && !plan.actions.length && !plan.objects.length && !plan.environment) return null;
     return plan;
@@ -52,11 +52,11 @@ function parsePlan(raw: string): LocalScenePlan | null {
   }
 }
 
-function planToPrompt(plan: LocalScenePlan): string {
+export function buildLocalScenePrompt(plan: LocalScenePlan): string {
   const parts = [
-    plan.actors.length ? `Visible characters: ${plan.actors.join(', ')}.` : '',
-    plan.actions.length ? `Actions: ${plan.actions.join('; ')}.` : '',
-    plan.objects.length ? `Visible objects: ${plan.objects.join(', ')}.` : '',
+    plan.actors.length ? `Characters that must be visible: ${plan.actors.join(', ')}.` : '',
+    plan.actions.length ? `Required actions: ${plan.actions.join('; ')}.` : '',
+    plan.objects.length ? `Required visible objects: ${plan.objects.join(', ')}.` : '',
     plan.environment ? `Background and environment: ${plan.environment}.` : '',
     plan.sequence.length ? `Action order: ${plan.sequence.join(' → ')}.` : '',
     plan.composition ? `Scene composition: ${plan.composition}.` : '',
@@ -125,11 +125,11 @@ export async function understandSceneWithLocalAI(
       response_format: { type: 'json_object' },
     });
     const raw = response.choices[0]?.message?.content;
-    const plan = typeof raw === 'string' ? parsePlan(raw) : null;
+    const plan = typeof raw === 'string' ? parseLocalScenePlan(raw) : null;
     if (!plan) {
       return { plan: null, enhancedPrompt: prompt, status: 'failed', message: 'Local AI ka scene plan valid nahi tha; fallback parser use hua.' };
     }
-    const details = planToPrompt(plan);
+    const details = buildLocalScenePrompt(plan);
     return {
       plan,
       enhancedPrompt: details ? `${prompt}. Scene plan: ${details}` : prompt,
