@@ -16,6 +16,7 @@ const cases: Array<[string, string]> = [
   ['ek zebra daud raha hai', 'Zebra'],
   ['एक जिराफ़ पेड़ के पास है', 'Giraffe'],
   ['a pilot is standing', 'Pilot'],
+  ['एक सिक्योरिटी गार्ड मुख्य गेट पर खड़ा है', 'Security Guard'],
   ['ek dakiya chitthi lekar jata hai', 'Postman'],
   ['एक वैज्ञानिक प्रयोगशाला में है', 'Scientist'],
   ['snowman in the snow', 'Snowman'],
@@ -32,7 +33,7 @@ assert.ok(!names('pilot ek snowman ke paas khada hai').some((n) => /building$/i.
 assert.ok(!names('a giraffe and a zebra').some((n) => n === 'GIRAFFE ZEBRA'), 'known words must not become text badges');
 
 // --- ambiguous everyday words must NOT trigger objects ---
-for (const prompt of ['usne mujhe kitab diya', 'well done my friend', 'a lot of people laugh', 'saaf uniform pehne doctor']) {
+for (const prompt of ['usne mujhe kitab diya', 'well done my friend', 'a lot of people laugh', 'saaf uniform pehne doctor', 'a bright orange car', 'I have a good idea', 'a computer keyboard', 'he will slide the window']) {
   assert.equal(matchEntities(prompt).length, 0, `"${prompt}" should not match any lexicon entity`);
 }
 
@@ -48,4 +49,10 @@ for (const [prompt] of cases) {
     if (layer.kind === 'custom_shape') assert.ok((layer.props.customShapes ?? []).length > 0, `${layer.name} needs shapes`);
   }
 }
+
+const guardScene = generateSceneFromPrompt('एक सिक्योरिटी गार्ड मुख्य गेट पर खड़ा है', '16:9', 8);
+assert.equal(guardScene.environment.groundStyle, 'city', 'security guard at a gate should use an outdoor urban environment');
+const researchMustNotCreateProps = generateSceneFromPrompt('a boy walks', '16:9', 8, 'Reference: giraffe zebra pizza and piano.');
+assert.ok(!researchMustNotCreateProps.layers.some((l) => ['Giraffe', 'Zebra', 'Pizza', 'Piano'].includes(l.name)), 'research snippets must not inject unrelated props into the scene');
+
 console.log(`Lexicon tests passed (${cases.length} prompts, ${matchEntities('giraffe zebra pig').length} sample entities).`);
