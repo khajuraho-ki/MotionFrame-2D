@@ -458,19 +458,14 @@ export default function App() {
     stopActiveVoice();
     setInternetResearchStatus('AI prompt samajh raha hai aur internet se research kar raha hai…');
     const understanding = understandPrompt(prompt);
-    const understandingGuidance = buildUnderstandingGuidance(understanding);
     const learningGuidance = buildLearningGuidance(prompt);
     const [research, knowledgePack] = await Promise.all([
       researchPromptOnInternet(prompt),
       loadAnimationKnowledge(),
     ]);
-    const combinedGuidance = [
-      understanding.expandedPrompt,
-      understandingGuidance,
-      learningGuidance,
-      research.guidance,
-    ].filter(Boolean).join('\n');
-    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, combinedGuidance);
+    // Web excerpts are references, not scene instructions. Keeping them out of
+    // the parser prevents unrelated article words from becoming visual objects.
+    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
     const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
     setSelectedLayerId(null);
