@@ -124,6 +124,7 @@ const CITY_PLACE_KEYWORDS = [
   'truck',
   'traffic',
   'neon',
+  'security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'main gate', 'मुख्य गेट', 'गेट', 'entrance', 'प्रवेश द्वार',
 ];
 
 const INDOOR_ROOM_KEYWORDS = [
@@ -187,6 +188,7 @@ const INDOOR_ROOM_KEYWORDS = [
   'प्रयोगशाला',
   'जांच केंद्र',
   'जाँच केंद्र',
+  'security guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान',
 ];
 
 function detectEnvironment(
@@ -3112,7 +3114,7 @@ export function generateSceneFromPrompt(
 
   // Salary statements should become a visible on-screen salary card.
   const salaryMatch = prompt.match(/(?:₹|rs\\.?\\s*)?\\s*(\\d[\\d,]*)\\s*(?:रुपये|रुपए|रु\\.?| रुपये)?/i);
-  const mentionsSalary = hasAny(lower, ['salary', 'sैलरी', 'सैलरी', 'वेतन', 'मासिक वेतन', 'monthly pay', 'per month', 'प्रतिमाह', 'महीने की']);
+  const mentionsSalary = hasAny(lower, ['salary', 'सैलरी', 'वेतन', 'मासिक', 'monthly pay', 'per month', 'प्रतिमाह', 'महीने की', 'रुपये की']);
   if (mentionsSalary && salaryMatch) {
     const salaryAmount = salaryMatch[1].replace(/,/g, '');
     layers.push({
