@@ -49,6 +49,11 @@ export const ENTITIES: Entity[] = [
   // ---------- Sky objects ----------
   shape('hotairballoon', 'Hot Air Balloon', ['hot air balloon', 'hot-air balloon', 'garam hawa ka gubbara', 'गर्म हवा का गुब्बारा'], 22, { role: 'sky', y: 30, action: 'float' }),
 
+  // ---------- Fantasy characters & landmarks ----------
+  shape('eiffel_tower', 'Eiffel Tower', ['eiffel tower', 'tour eiffel', 'एफिल टावर', 'एफ़िल टावर', 'एफिल टॉवर', 'एफ़िल टॉवर'], 48, { role: 'sky', y: 70 }),
+  shape('superhero', 'Superhero', ['superhero', 'super hero', 'super-hero', 'superman', 'superwoman', 'सुपरहीरो', 'सुपर हीरो'], 24, { role: 'person', kind: 'custom_shape', y: 28, action: 'fly' }),
+  shape('dragon', 'Dragon', ['dragon', 'ड्रैगन', 'अजगर'], 30, { role: 'sky', y: 25, action: 'fly' }),
+
   // ---------- Food ----------
   shape('apple', 'Apple', ['apple', 'seb', 'सेब'], 11),
   shape('banana', 'Banana', ['banana', 'kela', 'केला'], 12),
