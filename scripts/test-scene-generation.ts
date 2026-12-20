@@ -134,4 +134,18 @@ assert.ok(resultDelivery.layers.some((layer) =>
   layer.kind === 'title_text' && layer.props.text === 'Fast & Accurate Reports'),
   'Result-delivery prompt should show the second exact slogan line');
 
+
+const farmerScene = generateSceneFromPrompt('एक किसान ट्रैक्टर से खेत जोत रहा है', '16:9', 8);
+assert.ok(farmerScene.layers.some((layer) => layer.name === 'Farmer'), 'Farmer prompt must create a farmer, not only a tractor');
+assert.ok(farmerScene.layers.some((layer) => layer.name === 'Tractor'), 'Farmer prompt must create the tractor');
+assert.equal(farmerScene.environment.groundStyle, 'grass', 'Farmer prompt must use a green farm/field background');
+
+const astronautScene = generateSceneFromPrompt('एक अंतरिक्ष यात्री चाँद पर उतरकर झंडा लगा रहा है', '16:9', 8);
+assert.ok(astronautScene.layers.some((layer) => layer.name === 'Astronaut'), 'Hindi astronaut prompt must create an astronaut');
+assert.equal(astronautScene.environment.groundStyle, 'space', 'Astronaut prompt must create a space environment');
+
+const scientistScene = generateSceneFromPrompt('एक वैज्ञानिक प्रयोगशाला में नया रोबोट बना रहा है', '16:9', 8);
+assert.ok(scientistScene.layers.some((layer) => layer.name === 'Scientist'), 'Scientist prompt must create a scientist');
+assert.equal(scientistScene.environment.groundStyle, 'floor', 'Laboratory prompt must create an indoor lab background');
+
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
