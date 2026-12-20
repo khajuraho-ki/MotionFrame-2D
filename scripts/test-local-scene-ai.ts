@@ -27,4 +27,7 @@ assert.equal(parseLocalScenePlan(JSON.stringify({ actors: ['x'.repeat(500)] }))?
   'Long model fields should be bounded');
 assert.equal(parseLocalScenePlan(JSON.stringify({ actors: ['a\u0000b'] }))?.actors[0], 'a b',
   'Control characters should be removed');
+const sanitizedEnvironment = parseLocalScenePlan(JSON.stringify({ environment: 'clean\u0000 <lab>   room', composition: 'wide\u0001 shot' }));
+assert.equal(sanitizedEnvironment?.environment, 'clean lab room', 'Environment text should remove control characters and markup brackets');
+assert.equal(sanitizedEnvironment?.composition, 'wide shot', 'Composition text should remove control characters');
 console.log('Passed local AI scene-plan parsing and sanitization tests.');
