@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "validate:knowledge": "node scripts/validate-animation-knowledge.mjs",
-    "test:scenes": "tsx scripts/test-scene-generation.ts"
+    "test:scenes": "tsx scripts/test-scene-generation.ts",
+    "test:lexicon": "tsx scripts/test-lexicon.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
