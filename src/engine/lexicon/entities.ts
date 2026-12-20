@@ -51,7 +51,7 @@ export const ENTITIES: Entity[] = [
 
   // ---------- Fantasy characters & landmarks ----------
   shape('eiffel_tower', 'Eiffel Tower', ['eiffel tower', 'tour eiffel', 'एफिल टावर', 'एफ़िल टावर', 'एफिल टॉवर', 'एफ़िल टॉवर'], 48, { role: 'sky', y: 70 }),
-  shape('superhero', 'Superhero', ['superhero', 'super hero', 'super-hero', 'superman', 'superwoman', 'सुपरहीरो', 'सुपर हीरो'], 24, { role: 'person', kind: 'custom_shape', y: 28, action: 'fly' }),
+  shape('superhero', 'Superhero', ['superhero', 'super hero', 'super-hero', 'superman', 'superwoman', 'सुपरहीरो', 'सुपर हीरो'], 24, { role: 'prop', kind: 'custom_shape', y: 28, action: 'fly' }),
   shape('dragon', 'Dragon', ['dragon', 'ड्रैगन', 'अजगर'], 30, { role: 'sky', y: 25, action: 'fly' }),
 
   // ---------- Food ----------
