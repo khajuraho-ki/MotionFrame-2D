@@ -2358,6 +2358,27 @@ export function generateSceneFromPrompt(
   }
 
   const layers: SceneLayer[] = makeSceneryLayers(environment, Boolean(featuredBuilding), lower);
+  const isSecurityGuardScene = hasAny(lower, ['security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान']);
+  if (isSecurityGuardScene) {
+    layers.push({
+      id: 'security_gate_' + Date.now(), name: 'Security Gate and Building Entrance', kind: 'custom_shape',
+      visible: true, zIndex: 2, size: 58, flipX: false,
+      props: { primaryColor: '#CBD5E1', customShapes: [
+        { shape: 'rect', cx: 0, cy: 0, w: 100, h: 76, fill: '#E2E8F0', stroke: '#334155', strokeWidth: 3 },
+        { shape: 'rect', cx: 0, cy: -27, w: 100, h: 20, fill: '#1E3A8A', stroke: '#0F172A', strokeWidth: 2 },
+        { shape: 'rect', cx: -34, cy: 17, w: 7, h: 58, fill: '#475569' },
+        { shape: 'rect', cx: 34, cy: 17, w: 7, h: 58, fill: '#475569' },
+        { shape: 'rect', cx: 0, cy: 12, w: 58, h: 43, fill: '#BAE6FD', stroke: '#64748B', strokeWidth: 2 },
+        { shape: 'rect', cx: -17, cy: 12, w: 3, h: 43, fill: '#64748B' },
+        { shape: 'rect', cx: 17, cy: 12, w: 3, h: 43, fill: '#64748B' }
+      ] },
+      keyframes: [
+        { time: 0, x: 72, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 1, x: 72, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' }
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false }
+    });
+  }
 
   // Dedicated pathology-lab set dressing. Indoor environments intentionally
   // skip outdoor scenery, so add visible laboratory furniture/equipment here.
