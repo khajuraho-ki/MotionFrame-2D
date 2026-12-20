@@ -28,7 +28,7 @@ function escapeRegExp(s: string): string {
 function buildRegex(word: string): RegExp {
   const w = escapeRegExp(normalizeText(word).trim()).replace(/\s+/g, '\\s+');
   if (DEVANAGARI.test(word)) {
-    return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${w}[\\u0900-\\u097F]{0,3}(?![a-z0-9])`, 'u');
+    return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${w}(?:ों|ें|ो|े|ा|ी|याँ|यों)?(?![\\p{L}\\p{M}\\p{N}])`, 'u');
   }
   return new RegExp(`(?<![\\p{L}\\p{N}])${w}(?:s|es)?(?![\\p{L}\\p{N}])`, 'u');
 }
