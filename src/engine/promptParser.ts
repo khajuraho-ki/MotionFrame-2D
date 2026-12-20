@@ -198,7 +198,7 @@ function detectEnvironment(
   const isNight = hasAny(text, ['night', 'raat', 'midnight', 'dark', 'moon', 'chand', 'jugnu', 'firefly', 'fireflies', 'ghost', 'bhoot']);
   const isRain = atmo === 'rain';
 
-  if (hasAny(text, ['space', 'galaxy', 'planet', 'astronaut', 'rocket', 'ufo', 'antariksh', 'grah', 'moon', 'chand'])) {
+  if (hasAny(text, ['space', 'galaxy', 'planet', 'astronaut', 'rocket', 'ufo', 'antariksh', 'grah', 'moon', 'chand', 'अंतरिक्ष', 'चाँद', 'चांद', 'चंद्रमा'])) {
     return {
       skyTop: '#050816',
       skyBottom: '#1E1B4B',
@@ -359,7 +359,7 @@ function detectEnvironment(
     };
   }
 
-  const groundStyle: GroundStyle = hasAny(text, ['park', 'garden', 'bagicha', 'grass', 'ghas', 'jungle', 'forest', 'jangal', 'van', 'meadow', 'farm', 'khet'])
+  const groundStyle: GroundStyle = hasAny(text, ['park', 'garden', 'bagicha', 'grass', 'ghas', 'jungle', 'forest', 'jangal', 'van', 'meadow', 'farm', 'khet', 'farmer', 'kisan', 'kisaan', 'किसान', 'खेत', 'खेतों'])
     ? 'grass'
     : 'hills';
 
@@ -723,6 +723,33 @@ interface ActorBlueprint {
 }
 
 const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
+  {
+    keywords: ['farmer', 'kisan', 'kisaan', 'किसान', 'कृषक'],
+    kind: 'character_human',
+    name: 'Farmer',
+    size: 23,
+    defaultY: 68,
+    defaultAction: 'walk',
+    props: { style: 'farmer', primaryColor: '#16A34A', secondaryColor: '#78350F', skinColor: '#FDBA74', hairColor: '#451A03', accentColor: '#FACC15', accessory: 'cap', expression: 'focused' },
+  },
+  {
+    keywords: ['scientist', 'vaigyanik', 'वैज्ञानिक', 'researcher'],
+    kind: 'character_human',
+    name: 'Scientist',
+    size: 22,
+    defaultY: 68,
+    defaultAction: 'walk',
+    props: { style: 'doctor', primaryColor: '#F8FAFC', secondaryColor: '#1E293B', skinColor: '#FDBA74', hairColor: '#1E1B4B', accentColor: '#22C55E', accessory: 'glasses', expression: 'focused' },
+  },
+  {
+    keywords: ['astronaut', 'spaceman', 'antariksh yatri', 'अंतरिक्ष यात्री', 'अंतरिक्षयात्री'],
+    kind: 'character_human',
+    name: 'Astronaut',
+    size: 24,
+    defaultY: 53,
+    defaultAction: 'float',
+    props: { style: 'astronaut', primaryColor: '#F8FAFC', secondaryColor: '#94A3B8', skinColor: '#FDBA74', hairColor: '#1E293B', accentColor: '#FF5A36', expression: 'excited' },
+  },
   // Specific human roles first so they override generic "man/boy"
   {
     keywords: ['security guard', 'security', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'सिक्योरिटी'],
