@@ -101,9 +101,7 @@ export function buildLearningGuidance(prompt: string): string {
 
   if (ranked.length === 0) return '';
   const lines = ranked.map(({ example }) =>
-    '- ' + example.category.replace(/-/g, ' ') +
-    ': avoid "' + example.problem.slice(0, 180) +
-    '"; expected visual result: "' + example.expected.slice(0, 220) + '".'
+    '- For a similar prompt, include this user-approved visual requirement: "' + example.expected.slice(0, 260) + '".'
   );
-  return 'User-approved visual correction guidance from similar past prompts:\\n' + lines.join('\\n');
+  return 'User-approved visual requirements from similar past prompts (use only when relevant):\\n' + lines.join('\\n');
 }
