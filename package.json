@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "validate:knowledge": "node scripts/validate-animation-knowledge.mjs",
     "test:scenes": "tsx scripts/test-scene-generation.ts",
-    "test:lexicon": "tsx scripts/test-lexicon.ts"
+    "test:lexicon": "tsx scripts/test-lexicon.ts",
+    "test:local-ai": "tsx scripts/test-local-scene-ai.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
