@@ -124,7 +124,7 @@ const CITY_PLACE_KEYWORDS = [
   'truck',
   'traffic',
   'neon',
-  'security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'main gate', 'मुख्य गेट', 'गेट', 'entrance', 'प्रवेश द्वार',
+  'security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'main gate', 'मुख्य गेट', 'गेट', 'entrance', 'प्रवेश द्वार', 'guard booth', 'security cabin', 'security office', 'चौकी', 'सुरक्षा चौकी', 'गार्ड रूम',
 ];
 
 const INDOOR_ROOM_KEYWORDS = [
@@ -188,7 +188,6 @@ const INDOOR_ROOM_KEYWORDS = [
   'प्रयोगशाला',
   'जांच केंद्र',
   'जाँच केंद्र',
-  'security guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान',
 ];
 
 function detectEnvironment(
