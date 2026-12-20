@@ -41,9 +41,9 @@ export function parseLocalScenePlan(raw: string): LocalScenePlan | null {
       actors: safeStringList(data.actors, 6),
       actions: safeStringList(data.actions, 8),
       objects: safeStringList(data.objects, 10),
-      environment: typeof data.environment === 'string' ? data.environment.replace(/[<>\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180) : '',
+      environment: typeof data.environment === 'string' ? data.environment.replace(/[<>\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) : '',
       sequence: safeStringList(data.sequence, 8),
-      composition: typeof data.composition === 'string' ? data.composition.replace(/[<>\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180) : '',
+      composition: typeof data.composition === 'string' ? data.composition.replace(/[<>\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) : '',
     };
     if (!plan.actors.length && !plan.actions.length && !plan.objects.length && !plan.environment) return null;
     return plan;
