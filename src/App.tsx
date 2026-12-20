@@ -12,6 +12,7 @@ import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, sav
 import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
 import { researchPromptOnInternet } from './engine/internetResearch';
 import { understandPrompt } from './engine/aiUnderstanding';
+import { understandSceneWithLocalAI } from './engine/localSceneAI';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
@@ -456,28 +457,30 @@ export default function App() {
 
   const handleGenerateScene = async (prompt: string): Promise<boolean> => {
     stopActiveVoice();
-    setInternetResearchStatus('AI prompt samajh raha hai aur internet se research kar raha hai…');
+    setInternetResearchStatus('Free local AI aur internet knowledge taiyar kar raha hai…');
     const understanding = understandPrompt(prompt);
     const learningGuidance = buildLearningGuidance(prompt);
-    const [research, knowledgePack] = await Promise.all([
+    const [localAI, research, knowledgePack] = await Promise.all([
+      understandSceneWithLocalAI(prompt, (message) => setInternetResearchStatus(message)),
       researchPromptOnInternet(prompt),
       loadAnimationKnowledge(),
     ]);
-    // Web excerpts are references, not scene instructions. Keeping them out of
-    // the parser prevents unrelated article words from becoming visual objects.
-    const parsedScene = generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance);
+    // Public web excerpts remain references, never scene instructions.
+    // Local AI only enriches the prompt; the existing validated renderer remains authoritative.
+    const scenePrompt = localAI.status === 'ready' ? localAI.enhancedPrompt : prompt;
+    const parsedScene = generateSceneFromPrompt(scenePrompt, scene.aspectRatio, scene.duration, learningGuidance);
     const nextScene = applyAnimationKnowledge(parsedScene, prompt, knowledgePack);
     commitSceneChange(nextScene);
     setSelectedLayerId(null);
     setNormalizedTime(0);
     setIsPlaying(true);
-    setInternetResearchStatus(
-      research.status === 'online'
-        ? `Prompt understood • ${research.sources.length} Wikimedia references • ${understanding.memoryMatches} local memories`
-        : research.status === 'offline'
-          ? `Prompt understood • Internet lookup unavailable • ${understanding.memoryMatches} local memories used`
-          : `Prompt understood • Local knowledge used • ${understanding.memoryMatches} local memories`
-    );
+    const researchLabel = research.status === 'online'
+      ? `${research.sources.length} Wikimedia references`
+      : research.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
+    const aiLabel = localAI.status === 'ready'
+      ? 'Local AI active'
+      : localAI.status === 'unsupported' ? 'WebGPU unavailable; fallback active' : 'Local AI unavailable; fallback active';
+    setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
     return true;
   };
 
