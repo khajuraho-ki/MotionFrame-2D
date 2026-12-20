@@ -11,7 +11,7 @@ import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/scen
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
 import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
 import { researchPromptOnInternet } from './engine/internetResearch';
-import { understandPrompt, buildUnderstandingGuidance } from './engine/aiUnderstanding';
+import { understandPrompt } from './engine/aiUnderstanding';
 import {
   audioBufferToWavBlob,
   synthesizeEmotionalVoiceBuffer,
