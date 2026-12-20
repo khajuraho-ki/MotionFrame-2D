@@ -68,14 +68,30 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
   }
 
   // A scientist building a robot needs a visible work surface and two distinct actors.
-  if (has('scientist', 'vaigyanik', 'वैज्ञानिक', 'researcher') && has('robot', 'रोबोट') &&
-      has('build', 'building', 'make', 'making', 'bana', 'बना', 'तैयार')) {
+  const hasScientist = layers.some((layer) => layer.name.toLowerCase() === 'scientist') ||
+    has('scientist', 'vaigyanik', 'वैज्ञानिक', 'researcher');
+  const hasRobot = has('robot', 'रोबोट');
+  const isBuildingRobot = /build|building|make|making|bana|बना|निर्माण|तैयार|assemble|assembly/i.test(t);
+  if (hasScientist && hasRobot && isBuildingRobot) {
     scene.environment = {
       ...scene.environment, groundStyle: 'floor', groundColor: '#CBD5E1', groundAccent: '#94A3B8',
       skyTop: '#DBEAFE', skyBottom: '#F8FAFC', celestialType: 'none', atmosphere: 'none', atmosphereIntensity: 0,
     };
     moveLayer('Scientist', 27, 69, 8);
-    moveLayer('Robot', 72, 62, 9);
+    // The robot is explicitly constructed here: it must not depend on a separate lexicon match.
+    if (!layers.some((layer) => layer.name === 'Robot')) {
+      layers.push(scenarioProp('built_robot_character', 'Robot', 72, 59, 23, [
+        { shape: 'rect', cx: 0, cy: 8, w: 52, h: 48, rx: 7, fill: '#94A3B8', stroke: '#334155', strokeWidth: 3 },
+        { shape: 'rect', cx: 0, cy: -30, w: 44, h: 34, rx: 7, fill: '#CBD5E1', stroke: '#334155', strokeWidth: 3 },
+        { shape: 'circle', cx: -11, cy: -31, r: 4, fill: '#22D3EE' },
+        { shape: 'circle', cx: 11, cy: -31, r: 4, fill: '#22D3EE' },
+        { shape: 'rect', cx: 0, cy: -8, w: 15, h: 5, fill: '#334155' },
+        { shape: 'rect', cx: -34, cy: 8, w: 13, h: 34, rx: 5, fill: '#64748B', stroke: '#334155', strokeWidth: 2 },
+        { shape: 'rect', cx: 34, cy: 8, w: 13, h: 34, rx: 5, fill: '#64748B', stroke: '#334155', strokeWidth: 2 },
+        { shape: 'rect', cx: -13, cy: 42, w: 12, h: 26, fill: '#475569' },
+        { shape: 'rect', cx: 13, cy: 42, w: 12, h: 26, fill: '#475569' },
+      ], 9, 'pulse'));
+    }
     layers.push(scenarioProp('robot_build_workbench', 'Robot Assembly Workbench', 54, 78, 54, [
       { shape: 'rect', cx: 0, cy: -8, w: 100, h: 13, fill: '#475569', stroke: '#0F172A', strokeWidth: 2 },
       { shape: 'rect', cx: -37, cy: 20, w: 8, h: 45, fill: '#64748B' },
