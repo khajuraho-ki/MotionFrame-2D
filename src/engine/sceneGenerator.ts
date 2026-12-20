@@ -22,8 +22,9 @@ export function generateSceneFromPrompt(
   learningGuidance = ''
 ): AnimationScene {
   const scene = generateBaseScene(prompt, aspectRatio, duration, learningGuidance);
-  const text = `${prompt} ${learningGuidance}`;
-  const withEntities = addLexiconEntities(scene, text);
-  const baseMoves = findWord(normalizeText(text), BASE_MOTION_WORDS) >= 0;
-  return baseMoves ? withEntities : applyVerbVocabulary(withEntities, text);
+  // Only the user's actual prompt may create extra entities or trigger actions.
+  // Research snippets and correction guidance are context, not scene objects.
+  const withEntities = addLexiconEntities(scene, prompt);
+  const baseMoves = findWord(normalizeText(prompt), BASE_MOTION_WORDS) >= 0;
+  return baseMoves ? withEntities : applyVerbVocabulary(withEntities, prompt);
 }
