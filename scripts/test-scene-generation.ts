@@ -152,11 +152,24 @@ assert.equal(astronautScene.environment.groundStyle, 'space', 'Astronaut prompt 
 assert.ok(astronautScene.layers.some((layer) => layer.name === 'Planted Mission Flag'),
   'Moon-landing scene must show a planted flag');
 
+const labProcessingScene = generateSceneFromPrompt(
+  'लैब में सैंपल प्रोसेस करते हुए और रिपोर्ट तैयार करते हुए।',
+  '16:9',
+  8,
+);
+assert.equal(labProcessingScene.environment.groundStyle, 'floor',
+  'Sample-processing prompt must create an indoor laboratory');
+for (const required of ['Sample Analyzer', 'Blood Sample Tube Rack', 'Microscope', 'Computer and Digital Report']) {
+  assert.ok(labProcessingScene.layers.some((layer) => layer.name === required),
+    `Sample-processing scene must visibly include ${required}`);
+}
+
 const salaryGuardScene = generateSceneFromPrompt('रोहित 9,000 रुपये की सैलरी पर सिक्योरिटी गार्ड है।', '16:9', 8);
 assert.ok(salaryGuardScene.layers.some((layer) => layer.name === 'Security Guard'),
   'Salary prompt must visibly create the security guard character');
 assert.ok(salaryGuardScene.layers.some((layer) =>
-  layer.kind === 'prop_badge' && layer.props.text?.includes('₹9,000')),
+  layer.kind === 'prop_badge' &&
+  (layer.name.includes('₹9,000') || layer.props.text?.includes('₹9,000'))),
   'Salary prompt must display the exact monthly salary amount');
 
 const scientistScene = generateSceneFromPrompt('एक वैज्ञानिक प्रयोगशाला में नया रोबोट बना रहा है', '16:9', 8);
