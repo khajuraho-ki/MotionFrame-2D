@@ -3160,7 +3160,7 @@ export function generateSceneFromPrompt(
   }
 
   // Salary statements should become a visible on-screen salary card.
-  const salaryMatch = prompt.match(/([0-9][0-9,]*)\\s*(?:रुपये|रुपए|रु\\.?|rs\\.?|₹)?/i);
+  const salaryMatch = prompt.match(/₹?\s*([0-9][0-9,]*)\s*(?:रुपये|रुपए|रु\.?|rs\.?)?/i);
   const mentionsSalary = hasAny(lower, ['salary', 'सैलरी', 'वेतन', 'मासिक', 'monthly pay', 'per month', 'प्रतिमाह', 'महीने की', 'रुपये की']);
   if (mentionsSalary && salaryMatch) {
     const salaryAmount = salaryMatch[1].replace(/,/g, '');
