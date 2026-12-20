@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateSceneFromPrompt } from '../src/engine/promptParser';
+import { generateSceneFromPrompt } from '../src/engine/sceneGenerator';
 import { understandPrompt } from '../src/engine/aiUnderstanding';
 import { validateAndRepairScene } from '../src/engine/sceneValidator';
 import type { AnimationScene, SceneLayer } from '../src/types/animation';
