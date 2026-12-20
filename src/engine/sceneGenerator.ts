@@ -1,4 +1,4 @@
-import type { AnimationScene, AspectRatio } from '../types/animation';
+import type { AnimationScene, AspectRatio, SceneLayer } from '../types/animation';
 import { generateSceneFromPrompt as generateBaseScene } from './promptParser';
 import { addLexiconEntities, applyVerbVocabulary } from './lexicon/resolver';
 import { findWord, normalizeText } from './lexicon/text';
@@ -10,6 +10,103 @@ const BASE_MOTION_WORDS = [
   'walk', 'run', 'jump', 'fly', 'float', 'dance', 'swim', 'drive', 'wave', 'spin', 'chal', 'chalta', 'chalti',
   'bhag', 'bhaag', 'daud', 'kud', 'ud', 'udta', 'udti', 'nach', 'naach', 'चलता', 'चलती', 'भागता', 'भागती', 'दौड़', 'कूद', 'उड़',
 ];
+
+
+function scenarioProp(
+  id: string,
+  name: string,
+  x: number,
+  y: number,
+  size: number,
+  shapes: NonNullable<SceneLayer['props']['customShapes']>,
+  zIndex: number,
+  motion: SceneLayer['motionBehavior']['idleAction'] = 'none',
+): SceneLayer {
+  return {
+    id, name, kind: 'custom_shape', visible: true, zIndex, size, flipX: false,
+    props: { primaryColor: '#CBD5E1', customShapes: shapes },
+    keyframes: [
+      { time: 0, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      { time: 1, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+    ],
+    motionBehavior: { idleAction: motion, actionSpeed: 0.9, actionAmplitude: 0.35, trailEffect: 'none', squashStretch: false },
+  };
+}
+
+/** Adds a small number of coherent scene-specific relationships after entity matching. */
+function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationScene {
+  const t = normalizeText(prompt);
+  const layers = [...scene.layers];
+  const has = (...words: string[]) => findWord(t, words) >= 0;
+  const moveLayer = (name: string, x: number, y: number, zIndex: number, pose?: 'standing' | 'sitting') => {
+    const i = layers.findIndex((layer) => layer.name.toLowerCase() === name.toLowerCase());
+    if (i < 0) return;
+    const layer = layers[i];
+    layers[i] = {
+      ...layer, zIndex,
+      ...(pose && layer.kind === 'character_human' ? { props: { ...layer.props, pose } } : {}),
+      keyframes: [
+        { ...layer.keyframes[0], time: 0, x, y, opacity: 1 },
+        { ...layer.keyframes[layer.keyframes.length - 1], time: 1, x, y, opacity: 1 },
+      ],
+    };
+  };
+
+  // Tractor + farmer must form one readable ploughing scene, not two unrelated stickers.
+  if (has('farmer', 'kisan', 'kisaan', 'किसान', 'कृषक') && has('tractor', 'ट्रैक्टर') &&
+      has('plough', 'ploughing', 'plowing', 'jot', 'जोत', 'जुताई', 'खेत')) {
+    scene.environment = {
+      ...scene.environment, groundStyle: 'grass', groundColor: '#166534', groundAccent: '#65A30D',
+      skyTop: '#38BDF8', skyBottom: '#BAE6FD', celestialType: 'sun', atmosphere: 'none', atmosphereIntensity: 0.2,
+    };
+    moveLayer('Tractor', 68, 77, 6);
+    moveLayer('Farmer', 67, 62, 8, 'sitting');
+    layers.push(scenarioProp('farm_ploughed_rows', 'Fresh Ploughed Field Furrows', 39, 87, 56, [
+      ...[0, 1, 2, 3, 4].map((n) => ({ shape: 'rect' as const, cx: 0, cy: -34 + n * 15, w: 100, h: 2, fill: n % 2 ? '#A16207' : '#854D0E' })),
+      { shape: 'rect', cx: 0, cy: 43, w: 100, h: 8, fill: '#65A30D' },
+    ], 3));
+  }
+
+  // A scientist building a robot needs a visible work surface and two distinct actors.
+  if (has('scientist', 'vaigyanik', 'वैज्ञानिक', 'researcher') && has('robot', 'रोबोट') &&
+      has('build', 'building', 'make', 'making', 'bana', 'बना', 'तैयार')) {
+    scene.environment = {
+      ...scene.environment, groundStyle: 'floor', groundColor: '#CBD5E1', groundAccent: '#94A3B8',
+      skyTop: '#DBEAFE', skyBottom: '#F8FAFC', celestialType: 'none', atmosphere: 'none', atmosphereIntensity: 0,
+    };
+    moveLayer('Scientist', 27, 69, 8);
+    moveLayer('Robot', 72, 62, 9);
+    layers.push(scenarioProp('robot_build_workbench', 'Robot Assembly Workbench', 54, 78, 54, [
+      { shape: 'rect', cx: 0, cy: -8, w: 100, h: 13, fill: '#475569', stroke: '#0F172A', strokeWidth: 2 },
+      { shape: 'rect', cx: -37, cy: 20, w: 8, h: 45, fill: '#64748B' },
+      { shape: 'rect', cx: 37, cy: 20, w: 8, h: 45, fill: '#64748B' },
+      { shape: 'rect', cx: 0, cy: -20, w: 28, h: 9, fill: '#22D3EE', stroke: '#0E7490', strokeWidth: 1 },
+      { shape: 'circle', cx: -29, cy: -21, r: 4, fill: '#F59E0B' },
+      { shape: 'circle', cx: 30, cy: -21, r: 4, fill: '#22C55E' },
+    ], 5));
+    layers.push(scenarioProp('robot_build_tool_arm', 'Robot Assembly Tool Arm', 55, 48, 19, [
+      { shape: 'rect', cx: 0, cy: 0, w: 12, h: 58, fill: '#64748B', stroke: '#334155', strokeWidth: 2 },
+      { shape: 'circle', cx: 0, cy: -25, r: 9, fill: '#F59E0B', stroke: '#92400E', strokeWidth: 2 },
+      { shape: 'rect', cx: 12, cy: -34, w: 34, h: 8, fill: '#94A3B8', stroke: '#475569', strokeWidth: 2 },
+    ], 7, 'sway'));
+  }
+
+  // Moon landing: include the planted flag as a separate, unmistakable prop.
+  if (has('astronaut', 'spaceman', 'अंतरिक्ष यात्री', 'अंतरिक्षयात्री') &&
+      has('moon', 'चाँद', 'चांद', 'चंद्रमा') && has('flag', 'झंडा', 'ध्वज')) {
+    scene.environment = { ...scene.environment, groundStyle: 'space', groundColor: '#64748B', groundAccent: '#94A3B8' };
+    moveLayer('Astronaut', 38, 62, 8);
+    layers.push(scenarioProp('moon_planted_flag', 'Planted Mission Flag', 76, 66, 19, [
+      { shape: 'rect', cx: -28, cy: 0, w: 4, h: 100, fill: '#CBD5E1' },
+      { shape: 'rect', cx: 0, cy: -34, w: 58, h: 30, fill: '#F97316', stroke: '#CBD5E1', strokeWidth: 1 },
+      { shape: 'rect', cx: 0, cy: -24, w: 58, h: 10, fill: '#F8FAFC' },
+      { shape: 'rect', cx: 0, cy: -14, w: 58, h: 10, fill: '#16A34A' },
+      { shape: 'circle', cx: 0, cy: -24, r: 4, fill: '#1D4ED8' },
+    ], 7));
+  }
+
+  return { ...scene, layers, updatedAt: Date.now() };
+}
 
 /**
  * Scene generation = base rule-based parser + the world lexicon
@@ -24,7 +121,7 @@ export function generateSceneFromPrompt(
   const scene = generateBaseScene(prompt, aspectRatio, duration, learningGuidance);
   // Only the user's actual prompt may create extra entities or trigger actions.
   // Research snippets and correction guidance are context, not scene objects.
-  const withEntities = addLexiconEntities(scene, prompt);
+  const withEntities = composeKnownScenario(addLexiconEntities(scene, prompt), prompt);
   const baseMoves = findWord(normalizeText(prompt), BASE_MOTION_WORDS) >= 0;
   return baseMoves ? withEntities : applyVerbVocabulary(withEntities, prompt);
 }
