@@ -183,3 +183,15 @@ assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot Assembly T
   'Robot-building scene must include assembly equipment');
 
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
+
+const eiffelFantasy = generateSceneFromPrompt('एफिल टावर के ऊपर सुपरहीरो और ड्रैगन उड़ रहे हैं।', '16:9', 8);
+assert.equal(eiffelFantasy.environment.groundStyle, 'city', 'Eiffel Tower fantasy scene should use a city background');
+for (const required of ['Eiffel Tower', 'Superhero', 'Dragon']) {
+  assert.ok(eiffelFantasy.layers.some((layer) => layer.name === required), 'Eiffel Tower fantasy scene must include ' + required);
+}
+const eiffel = eiffelFantasy.layers.find((layer) => layer.name === 'Eiffel Tower')!;
+const hero = eiffelFantasy.layers.find((layer) => layer.name === 'Superhero')!;
+const dragon = eiffelFantasy.layers.find((layer) => layer.name === 'Dragon')!;
+assert.ok(hero.keyframes[0].y < eiffel.keyframes[0].y && dragon.keyframes[0].y < eiffel.keyframes[0].y, 'Both flying characters must be above the Eiffel Tower');
+assert.equal(hero.motionBehavior.idleAction, 'fly', 'Superhero must fly');
+assert.equal(dragon.motionBehavior.idleAction, 'fly', 'Dragon must fly');
