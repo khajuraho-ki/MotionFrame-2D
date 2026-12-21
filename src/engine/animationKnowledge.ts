@@ -1,14 +1,14 @@
 import type { AnimationScene } from '../types/animation';
 
 type KnowledgeEffect = 'visible-actors' | 'safe-stage' | 'smooth-easing';
-interface KnowledgeRule {
+export interface KnowledgeRule {
   id: string;
   title: string;
   tags: string[];
   guidance: string;
   effects: KnowledgeEffect[];
 }
-interface KnowledgePack {
+export interface KnowledgePack {
   version: number;
   updatedAt: string;
   description: string;
