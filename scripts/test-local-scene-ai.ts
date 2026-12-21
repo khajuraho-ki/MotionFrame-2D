@@ -11,6 +11,8 @@ const plan = parseLocalScenePlan(JSON.stringify({
 }));
 assert.ok(plan, 'Valid AI JSON should produce a scene plan');
 assert.deepEqual(plan.actors, ['farmer', 'tractor driver', 'script']);
+const deduplicated = parseLocalScenePlan(JSON.stringify({ actors: ['Farmer', ' farmer ', 'TRACTOR DRIVER', 'tractor-driver'] }));
+assert.deepEqual(deduplicated?.actors, ['Farmer', 'TRACTOR DRIVER'], 'AI scene plans should remove repeated entities even when capitalization or punctuation differs');
 assert.deepEqual(plan.actions, ['ploughs the field']);
 assert.deepEqual(plan.objects, ['tractor', 'furrows']);
 assert.equal(plan.environment, 'green farm field');
