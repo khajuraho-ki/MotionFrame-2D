@@ -126,7 +126,7 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
       has('superhero', 'super hero', 'superman', 'superwoman', 'सुपरहीरो', 'सुपर हीरो') &&
       has('dragon', 'ड्रैगन', 'अजगर')) {
     scene.environment = { ...scene.environment, groundStyle: 'city', groundColor: '#334155', groundAccent: '#475569',
-      skyTop: '#0EA5E9', skyBottom: '#BAE6FD', celestialType: 'sun', atmosphere: 'clouds', atmosphereIntensity: 0.35 };
+      skyTop: '#0EA5E9', skyBottom: '#BAE6FD', celestialType: 'sun', atmosphere: 'sparkles', atmosphereIntensity: 0.35 };
     moveLayer('Eiffel Tower', 50, 76, 4);
     moveLayer('Superhero', 34, 28, 10);
     moveLayer('Dragon', 72, 23, 11);
