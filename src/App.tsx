@@ -9,7 +9,7 @@ import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
 import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/sceneGenerator';
 import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
-import { applyAnimationKnowledge, loadAnimationKnowledge } from './engine/animationKnowledge';
+import { applyAnimationKnowledge, loadAnimationKnowledge, type KnowledgePack } from './engine/animationKnowledge';
 import { researchPromptOnInternet } from './engine/internetResearch';
 import { understandPrompt } from './engine/aiUnderstanding';
 import { understandSceneWithLocalAI } from './engine/localSceneAI';
@@ -288,6 +288,7 @@ export default function App() {
   const [drawerTab, setDrawerTab] = useState<'templates' | 'saved' | null>(null);
   const [isLearningOpen, setIsLearningOpen] = useState(false);
   const [internetResearchStatus, setInternetResearchStatus] = useState('');
+  const [knowledgePack, setKnowledgePack] = useState<KnowledgePack | null>(null);
   const [learningExamples, setLearningExamples] = useState<LearningExample[]>(loadLearningExamples);
 
   const [isVoiceSynthesizing, setIsVoiceSynthesizing] = useState(false);
@@ -297,6 +298,14 @@ export default function App() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const voiceCacheRef = useRef<{ key: string; result: SynthesizedVoiceResult } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadAnimationKnowledge().then((pack) => {
+      if (active && pack) setKnowledgePack(pack);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -466,11 +475,10 @@ export default function App() {
       // and internet research must never hold the Generate button hostage.
       const understanding = understandPrompt(prompt);
       const learningGuidance = buildLearningGuidance(prompt);
-      const parsedScene = generateSceneFromPrompt(
+      const parsedScene = applyAnimationKnowledge(
+        generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance),
         prompt,
-        scene.aspectRatio,
-        scene.duration,
-        learningGuidance,
+        knowledgePack,
       );
       commitSceneChange(parsedScene);
       setSelectedLayerId(null);
@@ -484,11 +492,9 @@ export default function App() {
       void Promise.allSettled([
         understandSceneWithLocalAI(prompt, (message) => setInternetResearchStatus(message)),
         researchPromptOnInternet(prompt),
-        loadAnimationKnowledge(),
-      ]).then(([localAIResult, researchResult, knowledgeResult]) => {
+      ]).then(([localAIResult, researchResult]) => {
         const ai = localAIResult.status === 'fulfilled' ? localAIResult.value : null;
         const research = researchResult.status === 'fulfilled' ? researchResult.value : null;
-        const knowledge = knowledgeResult.status === 'fulfilled' ? knowledgeResult.value : null;
         const aiLabel = ai?.status === 'ready'
           ? 'Free local AI ready'
           : ai?.status === 'unsupported'
@@ -499,9 +505,6 @@ export default function App() {
           : research?.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
         setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
 
-        // Keep the knowledge pack available for the next prompt; do not replace the
-        // scene the user may already have edited or regenerated.
-        void knowledge;
       });
 
       return true;
