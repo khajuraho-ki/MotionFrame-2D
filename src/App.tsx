@@ -298,6 +298,11 @@ export default function App() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const voiceCacheRef = useRef<{ key: string; result: SynthesizedVoiceResult } | null>(null);
+  const sceneRef = useRef(scene);
+
+  useEffect(() => {
+    sceneRef.current = scene;
+  }, [scene]);
 
   useEffect(() => {
     let active = true;
@@ -330,6 +335,7 @@ export default function App() {
       if (recordHistory) {
         setHistory((prev) => [scene, ...prev].slice(0, 15));
       }
+      sceneRef.current = nextScene;
       setScene(nextScene);
       saveProjectSnapshot(nextScene);
     },
@@ -480,7 +486,10 @@ export default function App() {
         prompt,
         knowledgePack,
       );
+      const requestedAspectRatio = scene.aspectRatio;
+      const requestedDuration = scene.duration;
       commitSceneChange(parsedScene);
+      const generatedSceneVersion = parsedScene.updatedAt;
       setSelectedLayerId(null);
       setNormalizedTime(0);
       setIsPlaying(true);
@@ -495,16 +504,46 @@ export default function App() {
       ]).then(([localAIResult, researchResult]) => {
         const ai = localAIResult.status === 'fulfilled' ? localAIResult.value : null;
         const research = researchResult.status === 'fulfilled' ? researchResult.value : null;
-        const aiLabel = ai?.status === 'ready'
+        let aiLabel = ai?.status === 'ready'
           ? 'Free local AI ready'
           : ai?.status === 'unsupported'
             ? 'WebGPU unavailable; safe fallback active'
             : 'Safe local fallback active';
+
+        // Use the local model's scene plan in the actual renderer, but never replace
+        // a scene the user has edited or a newer prompt generated in the meantime.
+        if (ai?.status === 'ready' && ai.plan && ai.enhancedPrompt !== prompt) {
+          const current = sceneRef.current;
+          if (current.id === parsedScene.id && current.updatedAt === generatedSceneVersion) {
+            try {
+              const aiScene = applyAnimationKnowledge(
+                generateSceneFromPrompt(ai.enhancedPrompt, requestedAspectRatio, requestedDuration, learningGuidance),
+                prompt,
+                knowledgePack,
+              );
+              const nextAiScene = {
+                ...aiScene,
+                id: parsedScene.id,
+                prompt,
+                updatedAt: Date.now(),
+              };
+              if (sceneRef.current.id === parsedScene.id &&
+                  sceneRef.current.updatedAt === generatedSceneVersion) {
+                commitSceneChange(nextAiScene, false);
+                aiLabel = 'Free local AI plan applied to scene';
+              }
+            } catch {
+              aiLabel = 'Free local AI ready • safe scene fallback kept';
+            }
+          } else {
+            aiLabel = 'Free local AI ready • user edits preserved';
+          }
+        }
+
         const researchLabel = research?.status === 'online'
           ? `${research.sources.length} Wikimedia references`
           : research?.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
         setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
-
       });
 
       return true;
