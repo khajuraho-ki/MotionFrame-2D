@@ -182,6 +182,29 @@ assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot Assembly W
 assert.ok(scientistScene.layers.some((layer) => layer.name === 'Robot Assembly Tool Arm'),
   'Robot-building scene must include assembly equipment');
 
+const chaseScene = generateSceneFromPrompt('A dog chases a boy across the park', '16:9', 8);
+const chasingDog = chaseScene.layers.find((layer) => layer.kind === 'animal');
+const fleeingBoy = chaseScene.layers.find((layer) => layer.kind === 'character_human');
+assert.ok(chasingDog && fleeingBoy, 'Chase prompt should preserve both actors');
+assert.equal(chasingDog.motionBehavior.idleAction, 'run', 'The first-mentioned chase actor should run');
+assert.equal(fleeingBoy.motionBehavior.idleAction, 'run', 'The chased actor should also run');
+assert.ok(chasingDog.keyframes.length >= 3 && fleeingBoy.keyframes.length >= 3,
+  'Chase actors should receive coordinated multi-stage movement');
+
+const greetingScene = generateSceneFromPrompt('A boy approaches a girl and greets her', '16:9', 8);
+const greetingActors = greetingScene.layers.filter((layer) => layer.kind === 'character_human');
+assert.ok(greetingActors.length >= 2, 'Greeting prompt should create both people');
+assert.ok(greetingActors.slice(0, 2).every((layer) => layer.motionBehavior.idleAction === 'wave'),
+  'Both people should visibly greet each other');
+assert.ok(greetingActors.slice(0, 2).every((layer) => layer.keyframes.length >= 3),
+  'Greeting should include approach and greeting phases');
+
+const approachScene = generateSceneFromPrompt('A boy approaches a girl', '16:9', 8);
+const approachActors = approachScene.layers.filter((layer) => layer.kind === 'character_human');
+assert.ok(approachActors.length >= 2, 'Approach prompt should create both people');
+assert.ok(approachActors.slice(0, 2).every((layer) => layer.keyframes.at(-1)!.x >= 40 && layer.keyframes.at(-1)!.x <= 60),
+  'Approaching actors should finish near each other');
+
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
 
 const eiffelFantasy = generateSceneFromPrompt('एफिल टावर के ऊपर सुपरहीरो और ड्रैगन उड़ रहे हैं।', '16:9', 8);
