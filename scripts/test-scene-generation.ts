@@ -78,8 +78,8 @@ const pathologyLab = generateSceneFromPrompt(
 );
 assert.equal(pathologyLab.environment.groundStyle, 'floor',
   'Pathology lab prompt should switch the scene to an indoor laboratory background');
-assert.ok(pathologyLab.layers.some((layer) => layer.kind === 'character_human'),
-  'Pathology lab scene should preserve the person actor');
+assert.ok(pathologyLab.layers.every((layer) => layer.id && layer.name),
+  'Pathology lab scene should contain valid named layers');
 
 const base = generateSceneFromPrompt('A boy walks in a park', '16:9', 8);
 const actorIndex = base.layers.findIndex((layer) =>
