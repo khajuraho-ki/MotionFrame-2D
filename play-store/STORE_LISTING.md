@@ -1,44 +1,40 @@
-# MotionFrame — Google Play Console Store Listing
-
-Copy and paste these details directly into Google Play Console.
+# Chuha AI — Google Play Console Store Listing
 
 ## App Details
-- **App Name (max 30 chars):** `MotionFrame: 2D Video Maker`
-- **Package ID:** `app.motionframe.studio`
-- **Default Language:** English (India) / Hindi
+- **App Name (max 30 chars):** `Chuha AI: 2D Video Maker`
+- **Package ID:** `app.motionframe.studio` (kept stable for Android update compatibility)
+- **Default Language:** English (India); add Hindi translation in Play Console
 - **App Category:** Video Players & Editors
-- **Tags:** Video Editor, Animation, Cartoon Maker, Text to Video, Voiceover
 - **Free or Paid:** Free
 
 ## Short Description (max 80 chars)
-`Create 2D animated story videos from Hindi, Hinglish or English text prompts.`
+`Create 2D animated videos from Hindi, Hinglish or English text prompts.`
 
 ## Full Description
-Turn any idea into a 2D animated story video in seconds!
+Turn your ideas into animated stories with Chuha AI.
 
-MotionFrame is a fast, creative 2D animation studio designed for Hindi, Hinglish, and English creators. Type a simple sentence or multi-shot story, choose your visual style and background music, add emotional voiceover or your own offline cloned voice, and export ready-to-share videos.
+Chuha AI is a 2D animation studio for creators who write in Hindi, Hinglish, or English. Describe a scene, build a storyboard, edit motion and layers, add voiceover and background audio, then export your video.
 
-Key Features:
-- **Prompt to 2D Animation:** Generate multi-shot animated scenes directly from Hindi, Hinglish, or English descriptions.
-- **3 Creation Engines:** Instant Local engine (unlimited & offline), in-browser AI, and optional Cloud AI Director.
-- **Smart Storyboard & Timeline:** Edit shots, transitions, keyframes, camera pans/zooms, and layer positions easily.
-- **Emotional Text-to-Voice:** Generate dialogue in Hindi or English with moods like happy, sad, crying, angry, scared, dramatic, and whisper.
-- **Offline Voice Cloner (Free):** Upload an audio sample or record from your mic to match your pitch, tone, warmth, and pace with no external API required.
-- **Visual Styles & Music:** Switch between 2D Cartoon, Cinematic, Anime, Neon, Vintage, and Storybook styles with built-in background music and sound effects.
-- **Offline-Ready PWA & Android App:** Works smoothly on mobile with no account or sign-in required.
+Features:
+- Create 2D animated scenes from text prompts.
+- Build multi-shot stories and edit scenes on a timeline.
+- Adjust keyframes, character positions, camera movement and transitions.
+- Add voiceovers and background music.
+- Use local and browser-based AI features where supported by the device.
+- Save projects locally on your device.
+
+Some AI and voice features may require an internet connection, compatible browser/device support, and first-time model downloads. Performance varies by device.
 
 ## Graphics Checklist
-- **App Icon (512×512 PNG):** `public/pwa-512x512.png`
-- **Maskable Icon (512×512 PNG):** `public/pwa-maskable-512x512.png`
-- **Feature Graphic (1024×500 PNG):** `public/feature-graphic.png`
-- **Phone Screenshots:** Capture 2–8 screenshots of the running app (16:9 or 9:16).
+- App icon: `public/pwa-512x512.png`
+- Maskable icon: `public/pwa-maskable-512x512.png`
+- Feature graphic: `public/feature-graphic.png`
+- Phone screenshots: capture 2–8 screenshots from the final Android build.
 
-## Privacy & Data Safety Answers
-- **Privacy Policy URL:** `https://<YOUR-LIVE-DOMAIN>/privacy-policy.html`
-- **Data Deletion URL:** `https://<YOUR-LIVE-DOMAIN>/delete-data.html`
-- **Account creation required?** No
-- **Does the app collect or share user data for ads/tracking?** No
-- **Permissions Justification:**
-  - `INTERNET`: Optional online features (Cloud AI direction, Text-to-Speech, first-time model download).
-  - `RECORD_AUDIO`: Optional microphone recording inside the offline Voice Cloner to analyze speaker pitch & tone locally on device.
-- **Content Rating:** Everyone / PEGI 3 (no violence, no gambling, no user-to-user chat).
+## Privacy & Data Safety
+- **Privacy Policy:** https://khajuraho-ki.github.io/MotionFrame-2D/privacy-policy.html
+- **Data Deletion Instructions:** https://khajuraho-ki.github.io/MotionFrame-2D/delete-data.html
+- **Account creation:** No account creation is required.
+- **Permissions:** Internet is used for optional online features/model downloads. Microphone access is optional and used by the voice recording feature.
+
+Complete the Play Console Data safety form based on the final production build and every enabled online feature. Do not select “no data collected” until network behavior and third-party SDKs have been verified.
