@@ -279,16 +279,34 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
           { ...receiverStart, time: 0.72, x: receiverStart.x - 2, opacity: 1, easing: 'easeOut' },
           { ...receiverStart, time: 1, x: receiverStart.x - 2, opacity: 1, easing: 'linear' },
         ], 'wave');
+        // A targeted throw ends as a catch: attach the same object to the receiver
+        // and hide the flying prop at the final frame to avoid drawing it twice.
+        const receiverIndex = layers.findIndex((item) => item.id === receiver.id);
+        if (receiverIndex >= 0) {
+          layers[receiverIndex] = {
+            ...layers[receiverIndex],
+            props: { ...layers[receiverIndex].props, heldItem: objectName, heldItemLabel: objectName },
+          };
+        }
       }
+      const pickupThenThrow = isPickingUp && !isKicking;
+      const flightFrames = [
+        { ...start, time: pickupThenThrow ? 0.28 : 0, x: fromX, y: fromY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' as const },
+        { ...start, time: pickupThenThrow ? 0.48 : 0.38, x: fromX + (toX - fromX) * 0.38, y: fromY - (isKicking ? 8 : 22), scale: 1.05, rotation: 110, opacity: 1, easing: 'easeIn' as const },
+        { ...start, time: pickupThenThrow ? 0.72 : 0.72, x: fromX + (toX - fromX) * 0.72, y: fromY - (isKicking ? 2 : 15), scale: 1, rotation: 230, opacity: 1, easing: 'easeInOut' as const },
+        { ...start, time: 1, x: toX, y: toY, scale: 0.95, rotation: 360, opacity: receiver ? 0 : 1, easing: 'easeOut' as const },
+      ];
+      const objectFrames = pickupThenThrow
+        ? [
+            { ...start, time: 0, x: fromX, y: 79, scale: 1, rotation: 0, opacity: 1, easing: 'linear' as const },
+            { ...start, time: 0.18, x: fromX, y: fromY, scale: 1, rotation: -12, opacity: 1, easing: 'easeOut' as const },
+            ...flightFrames,
+          ]
+        : flightFrames;
       layers.push({
         ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + (isKicking ? ' Kicked' : ' Thrown'),
           (fromX + toX) / 2, fromY - 12, 10, objectShapes, 12),
-        keyframes: [
-          { ...start, time: 0, x: fromX, y: fromY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
-          { ...start, time: 0.38, x: fromX + (toX - fromX) * 0.38, y: fromY - (isKicking ? 8 : 22), scale: 1.05, rotation: 110, opacity: 1, easing: 'easeIn' },
-          { ...start, time: 0.72, x: fromX + (toX - fromX) * 0.72, y: fromY - (isKicking ? 2 : 15), scale: 1, rotation: 230, opacity: 1, easing: 'easeInOut' },
-          { ...start, time: 1, x: toX, y: toY, scale: 0.95, rotation: 360, opacity: 1, easing: 'easeOut' },
-        ],
+        keyframes: objectFrames,
       });
     } else if (isGiving) {
       const receiver = actors[1];
