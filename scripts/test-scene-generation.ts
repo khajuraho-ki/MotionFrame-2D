@@ -212,12 +212,22 @@ assert.ok(passingObject, 'Giving prompt should create a visible phone object');
 assert.equal(passingObject.keyframes.length, 3, 'Passed object should travel through three handoff stages');
 assert.ok(passingObject.keyframes[0].x < passingObject.keyframes[2].x,
   'Passed object should travel from the first actor toward the receiver');
+assert.equal(passingObject.keyframes.at(-1)!.opacity, 0,
+  'Handed-off object should disappear from the travel layer after reaching the receiver');
+assert.ok(passingScene.layers.some((layer) =>
+  layer.kind === 'character_human' && layer.props.heldItem === 'phone'),
+  'The receiving girl should visibly hold the passed phone');
 
 const pickupScene = generateSceneFromPrompt('एक लड़का जमीन से गेंद उठाता है', '16:9', 8);
 const pickedUpBall = pickupScene.layers.find((layer) => layer.id === 'interaction_object_ball');
 assert.ok(pickedUpBall, 'Hindi pickup prompt should create the named ball');
 assert.ok(pickedUpBall.keyframes[0].y > pickedUpBall.keyframes[2].y,
   'Picked-up object should move from the ground to the actor hand');
+assert.equal(pickedUpBall.keyframes.at(-1)!.opacity, 0,
+  'Picked-up object should attach to the actor rather than remain duplicated on the ground');
+assert.ok(pickupScene.layers.some((layer) =>
+  layer.kind === 'character_human' && layer.props.heldItem === 'ball'),
+  'The picking actor should visibly hold the picked-up ball');
 
 const usingScene = generateSceneFromPrompt('A boy uses a phone', '16:9', 8);
 const phoneUser = usingScene.layers.find((layer) => layer.kind === 'character_human');
