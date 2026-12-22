@@ -16,10 +16,10 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'MotionFrame',
-          short_name: 'MotionFrame',
+          name: 'Chuha AI',
+          short_name: 'Chuha AI',
           description:
-            'Create 2D animated videos from text prompts in Hindi, Hinglish, or English with voiceover, timelines, and offline AI.',
+            'Create 2D animated videos from Hindi, Hinglish, or English prompts with voiceover, timelines, and AI tools.',
           theme_color: '#0B0D12',
           background_color: '#0B0D12',
           display: 'standalone',
