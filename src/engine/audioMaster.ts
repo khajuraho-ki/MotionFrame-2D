@@ -384,7 +384,9 @@ export async function buildMasterAudioForScene(
     };
 
     const res = await synthesizeEmotionalVoiceBuffer(cfg, shotSceneProxy);
-    if (res) {
+    // Browser speechSynthesis cannot be rendered into this OfflineAudioContext.
+    // Do not mix the synthetic placeholder tone into exported videos as if it were speech.
+    if (res && !res.usedOfflineFallback) {
       const startSec = getShotStartSeconds(scene, i);
       voiceItems.push({
         startSec,
