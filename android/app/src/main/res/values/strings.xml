@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">MotionFrame</string>
-    <string name="title_activity_main">MotionFrame</string>
+    <string name="app_name">Chuha AI</string>
+    <string name="title_activity_main">Chuha AI</string>
     <string name="package_name">app.motionframe.studio</string>
     <string name="custom_url_scheme">app.motionframe.studio</string>
 </resources>
