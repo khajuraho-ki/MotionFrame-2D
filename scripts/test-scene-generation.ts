@@ -251,6 +251,18 @@ assert.ok(kickedBall, 'Kick prompt should create the football');
 assert.ok(kickedBall.keyframes[3].x > kickedBall.keyframes[0].x,
   'Kicked ball should move away from the actor');
 
+const catchScene = generateSceneFromPrompt('A girl catches a ball', '16:9', 8);
+const caughtBall = catchScene.layers.find((layer) => layer.id === 'interaction_object_ball');
+const ballCatcher = catchScene.layers.find((layer) => layer.kind === 'character_human');
+assert.ok(caughtBall, 'Standalone catch prompt should create the named ball');
+assert.equal(caughtBall.keyframes.length, 3, 'Caught ball should have an incoming flight and catch phase');
+assert.ok(caughtBall.keyframes[0].x < caughtBall.keyframes[2].x,
+  'Incoming ball should travel toward the catcher');
+assert.equal(caughtBall.keyframes.at(-1)!.opacity, 0,
+  'Incoming ball should disappear from its travel layer after the catch');
+assert.equal(ballCatcher?.props.heldItem, 'ball',
+  'The catching actor should visibly hold the caught ball');
+
 const pickupThrowScene = generateSceneFromPrompt(
   'A boy picks up a ball and throws it to a girl',
   '16:9',
