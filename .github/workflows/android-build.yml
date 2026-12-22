@@ -18,6 +18,10 @@ on:
     tags:
       - "v*"
 
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
