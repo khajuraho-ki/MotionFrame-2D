@@ -401,7 +401,11 @@ export function generateSceneFromPrompt(
   duration: number,
   learningGuidance = ''
 ): AnimationScene {
-  const scene = generateBaseScene(prompt, aspectRatio, duration, learningGuidance);
+  // promptParser's fourth argument is a ResearchedConcept[] (not a guidance string).
+  // Keep the legacy wrapper parameter for callers, but never pass a string into that array slot.
+  // Guidance is intentionally not converted into entities; only the user's prompt creates scene objects.
+  void learningGuidance;
+  const scene = generateBaseScene(prompt, aspectRatio, duration, []);
   // Only the user's actual prompt may create extra entities or trigger actions.
   // Research snippets and correction guidance are context, not scene objects.
   const withEntities = composeKnownScenario(addLexiconEntities(scene, prompt), prompt);
