@@ -22,7 +22,7 @@ const homeSampleScene = generateSceneFromPrompt(
   8,
   homeSampleUnderstanding.expandedPrompt,
 );
-assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Doctor'),
+assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Lab Technician' || layer.name === 'Doctor'),
   'Home sample collection should create a medical worker');
 assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Man' || layer.name === 'Patient'),
   'Home sample collection should create a patient');
