@@ -136,6 +136,77 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
     }
   }
 
+  // Give two explicitly related actors coordinated movement instead of
+  // leaving them as independent stickers. Keep this conservative: only run
+  // when the prompt clearly describes an interaction between two actors.
+  const actors = layers
+    .filter((layer) => ['character_human', 'animal', 'robot', 'ghost'].includes(layer.kind))
+    .sort((a, b) => a.keyframes[0].x - b.keyframes[0].x);
+  const hasInteraction = (...words: string[]) => has(...words);
+  const setActorMotion = (layer: SceneLayer, frames: SceneLayer['keyframes'], action: SceneLayer['motionBehavior']['idleAction']) => {
+    const index = layers.findIndex((item) => item.id === layer.id);
+    if (index < 0) return;
+    layers[index] = {
+      ...layers[index],
+      keyframes: frames,
+      motionBehavior: {
+        ...layers[index].motionBehavior,
+        idleAction: action,
+        actionSpeed: 1.15,
+        actionAmplitude: 0.45,
+      },
+    };
+  };
+
+  if (actors.length >= 2 && hasInteraction('chase', 'chases', 'chasing', 'pursue', 'pursues', 'पीछा', 'पीछे पड़', 'दौड़ाता', 'दौड़ाती')) {
+    const pursuer = actors[0];
+    const target = actors[1];
+    const p0 = pursuer.keyframes[0];
+    const t0 = target.keyframes[0];
+    const pStart = Math.max(8, Math.min(p0.x, t0.x) - 16);
+    const tStart = Math.min(88, Math.max(p0.x, t0.x) + 16);
+    setActorMotion(pursuer, [
+      { ...p0, time: 0, x: pStart, y: p0.y, opacity: 1, easing: 'easeIn' },
+      { ...p0, time: 0.52, x: (pStart + tStart) / 2 + 7, y: p0.y, opacity: 1, easing: 'easeInOut' },
+      { ...p0, time: 1, x: Math.min(92, tStart - 5), y: p0.y, opacity: 1, easing: 'easeOut' },
+    ], 'run');
+    setActorMotion(target, [
+      { ...t0, time: 0, x: tStart, y: t0.y, opacity: 1, easing: 'easeOut' },
+      { ...t0, time: 0.52, x: Math.min(94, tStart + 9), y: t0.y, opacity: 1, easing: 'easeInOut' },
+      { ...t0, time: 1, x: Math.min(96, tStart + 15), y: t0.y, opacity: 1, easing: 'easeIn' },
+    ], 'run');
+  } else if (actors.length >= 2 && hasInteraction('greet', 'greets', 'greeting', 'hello', 'namaste', 'नमस्ते', 'अभिवादन', 'मिलता है', 'मिलती है', 'meet', 'meets', 'meetup')) {
+    const left = actors[0];
+    const right = actors[1];
+    const leftStart = left.keyframes[0];
+    const rightStart = right.keyframes[0];
+    const leftY = leftStart.y;
+    const rightY = rightStart.y;
+    setActorMotion(left, [
+      { ...leftStart, time: 0, x: 25, y: leftY, opacity: 1, easing: 'easeInOut' },
+      { ...leftStart, time: 0.62, x: 43, y: leftY, opacity: 1, easing: 'easeOut' },
+      { ...leftStart, time: 1, x: 43, y: leftY, opacity: 1, easing: 'linear' },
+    ], 'wave');
+    setActorMotion(right, [
+      { ...rightStart, time: 0, x: 75, y: rightY, opacity: 1, easing: 'easeInOut' },
+      { ...rightStart, time: 0.62, x: 57, y: rightY, opacity: 1, easing: 'easeOut' },
+      { ...rightStart, time: 1, x: 57, y: rightY, opacity: 1, easing: 'linear' },
+    ], 'wave');
+  } else if (actors.length >= 2 && hasInteraction('approach', 'approaches', 'comes to', 'come to', 'walks up to', 'पास आता', 'पास आती', 'पास जाता', 'पास जाती', 'करीब आता', 'करीब आती')) {
+    const left = actors[0];
+    const right = actors[1];
+    const leftStart = left.keyframes[0];
+    const rightStart = right.keyframes[0];
+    setActorMotion(left, [
+      { ...leftStart, time: 0, x: leftStart.x, opacity: 1, easing: 'easeInOut' },
+      { ...leftStart, time: 1, x: 43, opacity: 1, easing: 'easeOut' },
+    ], 'walk');
+    setActorMotion(right, [
+      { ...rightStart, time: 0, x: rightStart.x, opacity: 1, easing: 'easeInOut' },
+      { ...rightStart, time: 1, x: 57, opacity: 1, easing: 'easeOut' },
+    ], 'none');
+  }
+
   return { ...scene, layers, updatedAt: Date.now() };
 }
 
