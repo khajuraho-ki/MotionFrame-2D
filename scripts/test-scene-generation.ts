@@ -225,6 +225,23 @@ assert.equal(phoneUser?.props.heldItem, 'phone',
   'Use prompt should render the explicitly mentioned phone in the actor hand');
 
 
+
+const throwScene = generateSceneFromPrompt('A boy throws a ball to a girl', '16:9', 8);
+const thrownBall = throwScene.layers.find((layer) => layer.id === 'interaction_object_ball');
+assert.ok(thrownBall, 'Throw prompt should create a ball object');
+assert.equal(thrownBall.keyframes.length, 4, 'Thrown ball should have a multi-stage arc');
+assert.ok(thrownBall.keyframes[1].y < thrownBall.keyframes[0].y,
+  'Thrown ball should rise during its flight');
+assert.ok(thrownBall.keyframes[3].x > thrownBall.keyframes[0].x,
+  'Thrown ball should travel toward the receiver');
+
+const kickScene = generateSceneFromPrompt('A boy kicks a football across the field', '16:9', 8);
+const kickedBall = kickScene.layers.find((layer) => layer.id === 'interaction_object_ball');
+assert.ok(kickedBall, 'Kick prompt should create the football');
+assert.ok(kickedBall.keyframes[3].x > kickedBall.keyframes[0].x,
+  'Kicked ball should move away from the actor');
+
+
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
 
 const eiffelFantasy = generateSceneFromPrompt('एफिल टावर के ऊपर सुपरहीरो और ड्रैगन उड़ रहे हैं।', '16:9', 8);
