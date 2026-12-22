@@ -4,6 +4,12 @@ import type {
   VoiceEmotion,
   VoiceTrackConfig,
 } from '../types/animation';
+import {
+  VOICE_CLONE_BAND_FREQS,
+  averageFingerprintsFromBuffers,
+  computeCloneTransferEqDb,
+  getClonedVoiceById,
+} from './voiceCloner';
 
 export type ResolvedVoiceEmotion = Exclude<VoiceEmotion, 'auto'>;
 
@@ -19,6 +25,8 @@ export interface SynthesizedVoiceResult {
   resolvedEmotion: ResolvedVoiceEmotion;
   resolvedLanguage: 'hi' | 'en';
   subtitleSegments: SubtitleSegment[];
+  usedOfflineFallback: boolean;
+  appliedCloneName?: string;
 }
 
 export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
@@ -35,10 +43,6 @@ export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
 };
 
 const ttsByteCache = new Map<string, ArrayBuffer>();
-let activePiperSession: {
-  voiceId: string;
-  session: { predict(text: string): Promise<Blob> };
-} | null = null;
 
 export function detectVoiceLanguage(
   text: string,
@@ -439,90 +443,25 @@ function getEmotionAudioProfile(
   }
 }
 
-async function fetchPhraseTtsBytes(
-  text: string,
-  lang: 'hi' | 'en',
-  character: VoiceCharacter
-): Promise<ArrayBuffer> {
-  // Use distinct male/female neural voices where available.
-  const voiceId =
-    lang === 'hi'
-      ? character === 'female'
-        ? 'hi_IN-priyamvada-medium'
-        : 'hi_IN-pratham-medium'
-      : character === 'female'
-        ? 'en_US-hfc_female-medium'
-        : 'en_US-hfc_male-medium';
-  const key = `${voiceId}:${text}`;
+async function fetchPhraseTtsBytes(text: string, lang: 'hi' | 'en'): Promise<ArrayBuffer | null> {
+  const key = `${lang}:${text}`;
   const cached = ttsByteCache.get(key);
   if (cached) return cached.slice(0);
 
-  // Piper's bundled voice catalog predates its Hindi models, so register the
-  // official Hindi model paths before initializing the local browser runtime.
-  const tts = await import('@realtimex/piper-tts-web');
-  const modelPaths = tts.PATH_MAP as Record<string, string>;
-  modelPaths['hi_IN-pratham-medium'] =
-    'hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx';
-  modelPaths['hi_IN-priyamvada-medium'] =
-    'hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx';
-
-  // Use an explicit TtsSession instead of the package-level predict() helper.
-  // The helper creates a default CDN-only session; auto enables its local/WASM
-  // fallback when a CDN asset cannot be reached from GitHub Pages.
-  if (!activePiperSession || activePiperSession.voiceId !== voiceId) {
-    activePiperSession = {
-      voiceId,
-      session: new tts.TtsSession({
-        voiceId,
-        allowLocalModels: true,
-        fallbackStrategy: 'auto',
-      }),
-    };
-  }
-
-  // Piper's default mirror does not yet list Hindi files. Route only
-  // the official Hindi model requests to the canonical rhasspy repository.
-  const originalFetch = window.fetch;
-  const boundFetch = originalFetch.bind(window);
-  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    const mirrorPrefix =
-      'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/hi/hi_IN/';
-    if (requestUrl.startsWith(mirrorPrefix)) {
-      const officialUrl = requestUrl.replace(
-        'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/',
-        'https://huggingface.co/rhasspy/piper-voices/resolve/main/'
-      );
-      if (input instanceof Request) {
-        return boundFetch(new Request(officialUrl, input), init);
-      }
-      return boundFetch(officialUrl, init);
-    }
-    return boundFetch(input, init);
-  }) as typeof window.fetch;
-
-  let wav: Blob;
   try {
-    wav = await activePiperSession.session.predict(text);
-  } catch (error) {
-    if (activePiperSession?.voiceId === voiceId) {
-      activePiperSession = null;
-    }
-    throw error;
-  } finally {
-    window.fetch = originalFetch;
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang }),
+    });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0) return null;
+    ttsByteCache.set(key, buf.slice(0));
+    return buf;
+  } catch {
+    return null;
   }
-  const bytes = await wav.arrayBuffer();
-  if (bytes.byteLength < 44) {
-    throw new Error('The local voice engine returned an invalid WAV file.');
-  }
-  ttsByteCache.set(key, bytes.slice(0));
-  return bytes;
 }
 
 function createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
@@ -595,6 +534,41 @@ function createLaughBurstBuffer(ctx: BaseAudioContext, pitchFactor: number): Aud
   return buf;
 }
 
+function createOfflineSpeechFallbackBuffer(
+  ctx: BaseAudioContext,
+  text: string,
+  emotion: ResolvedVoiceEmotion,
+  pitchFactor: number
+): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const words = Math.max(1, text.split(/\s+/).length);
+  const dur = Math.min(3.5, Math.max(0.7, words * 0.32));
+  const buf = ctx.createBuffer(1, Math.floor(sr * dur), sr);
+  const ch = buf.getChannelData(0);
+  const baseF0 = 155 * pitchFactor;
+  const syllables = Math.max(2, Math.round(words * 1.6));
+
+  for (let i = 0; i < ch.length; i++) {
+    const t = i / sr;
+    const pos = (t / dur) * syllables;
+    const local = pos - Math.floor(pos);
+    const env = Math.sin(local * Math.PI);
+    const emotionBend =
+      emotion === 'crying' || emotion === 'sad'
+        ? -25 * (t / dur)
+        : emotion === 'happy' || emotion === 'laughing'
+          ? 28 * Math.sin(pos * Math.PI)
+          : 0;
+    const f0 = baseF0 + emotionBend + Math.sin(2 * Math.PI * 3.5 * t) * 8;
+    const sig =
+      Math.sin(2 * Math.PI * f0 * t) * 0.5 +
+      Math.sin(2 * Math.PI * f0 * 2 * t) * 0.3 +
+      Math.sin(2 * Math.PI * f0 * 3 * t) * 0.15;
+    ch[i] = sig * env * 0.22;
+  }
+  return buf;
+}
+
 function trimBufferSilence(ctx: BaseAudioContext, input: AudioBuffer): AudioBuffer {
   const ch = input.getChannelData(0);
   const threshold = 0.008;
@@ -629,41 +603,89 @@ export async function synthesizeEmotionalVoiceBuffer(
   if (phrases.length === 0) return null;
 
   const profile = getEmotionAudioProfile(resolvedEmotion, config.emotionIntensity);
-  const charSemitones = getCharacterSemitones(config.character);
-  const totalSemitones = charSemitones + config.pitchShift + profile.pitchSemitones;
+  const clonedVoice = getClonedVoiceById(config.clonedVoiceId);
+  const cloneStrength = Math.max(0.2, Math.min(1, config.cloneStrength ?? 0.85));
 
-  // Balance playbackRate so pitch matches character + emotion while user speed stays intuitive
-  const pitchRatio = Math.pow(2, totalSemitones / 12);
-  const clampedRate = Math.min(1.42, Math.max(0.72, config.speed * profile.rateFactor * Math.pow(pitchRatio, 0.35)));
-  // Remaining pitch adjustment goes into detune (cents) for rich emotional expression!
-  const remainingPitchSemitones = totalSemitones - 12 * Math.log2(clampedRate / (config.speed * profile.rateFactor));
-  const baseDetuneCents = Math.max(-750, Math.min(750, remainingPitchSemitones * 100));
+  const charSemitones = clonedVoice ? 0 : getCharacterSemitones(config.character);
+  const preliminarySemitones = charSemitones + config.pitchShift + profile.pitchSemitones;
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const decodeCtx = new AudioCtx();
   const sampleRate = decodeCtx.sampleRate;
 
+  let usedOfflineFallback = false;
   const decodedPhrases: { buffer: AudioBuffer; phrase: PhraseSpec }[] = [];
 
   try {
     for (const phrase of phrases) {
-      const wavBytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage, config.character);
-      const rawDecoded = await decodeCtx.decodeAudioData(wavBytes.slice(0));
-      const trimmed = trimBufferSilence(decodeCtx, rawDecoded);
-      decodedPhrases.push({ buffer: trimmed, phrase });
+      const mp3Bytes = await fetchPhraseTtsBytes(phrase.text, resolvedLanguage);
+      if (mp3Bytes) {
+        try {
+          const rawDecoded = await decodeCtx.decodeAudioData(mp3Bytes);
+          const trimmed = trimBufferSilence(decodeCtx, rawDecoded);
+          decodedPhrases.push({ buffer: trimmed, phrase });
+          continue;
+        } catch {
+          // Fall through to fallback buffer
+        }
+      }
+      usedOfflineFallback = true;
+      decodedPhrases.push({
+        buffer: createOfflineSpeechFallbackBuffer(
+          decodeCtx,
+          phrase.text,
+          resolvedEmotion,
+          Math.pow(2, preliminarySemitones / 12)
+        ),
+        phrase,
+      });
     }
-  } catch (error) {
-    await decodeCtx.close().catch(() => {});
-    throw new Error(
-      error instanceof Error
-        ? `Local voice generation failed: ${error.message}`
-        : 'Local voice generation failed. Please retry after the voice model has downloaded.'
-    );
   } finally {
-    if (decodeCtx.state !== 'closed') {
-      await decodeCtx.close().catch(() => {});
+    await decodeCtx.close().catch(() => {});
+  }
+
+  // Measure real TTS base fingerprint and compute exact pitch + 10-band timbre transfer
+  let clonePitchOffset = 0;
+  let cloneEqGainsDb: number[] | null = null;
+  let cloneBreathBoostDb = 0;
+  let cloneWarmthDrive = 0;
+  let clonePaceBlend = 1;
+
+  if (clonedVoice && !usedOfflineFallback) {
+    const ttsFp = averageFingerprintsFromBuffers(decodedPhrases.map((d) => d.buffer));
+    if (ttsFp) {
+      const rawSemis = 12 * Math.log2(clonedVoice.pitchHz / Math.max(70, ttsFp.pitchHz));
+      clonePitchOffset = Math.max(-8.5, Math.min(8.5, rawSemis * cloneStrength));
+      cloneEqGainsDb = computeCloneTransferEqDb(clonedVoice, ttsFp, cloneStrength);
+      cloneBreathBoostDb = Math.max(
+        -3,
+        Math.min(5.5, (clonedVoice.breathiness - ttsFp.breathiness) * 9 * cloneStrength)
+      );
+      cloneWarmthDrive = Math.max(
+        0,
+        (clonedVoice.warmth - ttsFp.warmth) * 14 * cloneStrength
+      );
+      clonePaceBlend = 1 + (clonedVoice.paceFactor - 1) * cloneStrength * 0.7;
     }
   }
+
+  const totalSemitones =
+    charSemitones +
+    clonePitchOffset +
+    config.pitchShift +
+    profile.pitchSemitones * (clonedVoice ? 0.75 : 1);
+
+  const targetSpeed = config.speed * clonePaceBlend;
+  // Balance playbackRate so pitch matches target speaker + emotion while keeping speed natural
+  const pitchRatio = Math.pow(2, totalSemitones / 12);
+  const clampedRate = Math.min(
+    1.45,
+    Math.max(0.7, targetSpeed * profile.rateFactor * Math.pow(pitchRatio, clonedVoice ? 0.28 : 0.35))
+  );
+  // Remaining pitch adjustment goes into detune (cents) for natural timbre matching!
+  const remainingPitchSemitones =
+    totalSemitones - 12 * Math.log2(clampedRate / (targetSpeed * profile.rateFactor));
+  const baseDetuneCents = Math.max(-850, Math.min(850, remainingPitchSemitones * 100));
 
   // Schedule exact phrase start/end times
   const subtitleSegments: SubtitleSegment[] = [];
@@ -732,11 +754,36 @@ export async function synthesizeEmotionalVoiceBuffer(
   lowpass.connect(eq);
 
   let tailInput: AudioNode = eq;
-  if (profile.driveAmount > 0) {
+
+  // Apply 10-band formant/timbre spectral EQ transfer when a cloned voice is active
+  if (cloneEqGainsDb) {
+    for (let b = 0; b < VOICE_CLONE_BAND_FREQS.length; b++) {
+      const gainDb = cloneEqGainsDb[b];
+      if (Math.abs(gainDb) < 0.25) continue;
+      const bandFilter = offline.createBiquadFilter();
+      bandFilter.type = 'peaking';
+      bandFilter.frequency.value = VOICE_CLONE_BAND_FREQS[b];
+      bandFilter.Q.value = 1.65;
+      bandFilter.gain.value = gainDb;
+      tailInput.connect(bandFilter);
+      tailInput = bandFilter;
+    }
+    if (Math.abs(cloneBreathBoostDb) >= 0.4) {
+      const airShelf = offline.createBiquadFilter();
+      airShelf.type = 'highshelf';
+      airShelf.frequency.value = 5200;
+      airShelf.gain.value = cloneBreathBoostDb;
+      tailInput.connect(airShelf);
+      tailInput = airShelf;
+    }
+  }
+
+  const totalDrive = profile.driveAmount + cloneWarmthDrive;
+  if (totalDrive > 0.5) {
     const shaper = offline.createWaveShaper();
-    shaper.curve = createDistortionCurve(profile.driveAmount);
+    shaper.curve = createDistortionCurve(totalDrive);
     shaper.oversample = '2x';
-    eq.connect(shaper);
+    tailInput.connect(shaper);
     tailInput = shaper;
   }
 
@@ -867,6 +914,8 @@ export async function synthesizeEmotionalVoiceBuffer(
     resolvedEmotion,
     resolvedLanguage,
     subtitleSegments,
+    usedOfflineFallback,
+    appliedCloneName: clonedVoice?.name,
   };
 }
 

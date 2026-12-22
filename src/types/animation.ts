@@ -95,12 +95,22 @@ export type LayerKind =
   | 'food_item'
   | 'music_note'
   | 'weather_bolt'
+  | 'trophy'
+  | 'treasure_chest'
+  | 'portal'
+  | 'explosion'
+  | 'traffic_light'
+  | 'tent'
+  | 'bridge'
+  | 'microscope'
+  | 'test_tube_rack'
+  | 'digital_report'
   | 'prop_badge'
   | 'custom_shape';
 
 export interface CustomShapePrimitive {
-  shape: 'circle' | 'rect' | 'ellipse' | 'triangle' | 'polygon';
-  fill: string;
+  shape: 'circle' | 'rect' | 'ellipse' | 'triangle' | 'polygon' | 'line' | 'arc';
+  fill?: string;
   stroke?: string;
   strokeWidth?: number;
   cx?: number;
@@ -110,6 +120,16 @@ export interface CustomShapePrimitive {
   h?: number;
   rx?: number;
   ry?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  startAngle?: number;
+  endAngle?: number;
+  cornerRadius?: number;
+  rotation?: number; // degrees
+  opacity?: number;
+  lineCap?: 'round' | 'butt';
   points?: number[][];
 }
 
@@ -207,6 +227,26 @@ export interface CameraTrack {
   shake: number;
 }
 
+export type VisualStyle =
+  | 'cartoon'
+  | 'cinematic'
+  | 'anime'
+  | 'neon'
+  | 'vintage'
+  | 'storybook';
+
+export type BgmMood =
+  | 'none'
+  | 'auto'
+  | 'happy'
+  | 'emotional'
+  | 'action'
+  | 'scary'
+  | 'epic'
+  | 'lofi';
+
+export type ShotTransition = 'cut' | 'fade' | 'slide' | 'zoom' | 'wipe';
+
 export type VoiceEmotion =
   | 'auto'
   | 'crying'
@@ -232,19 +272,99 @@ export interface VoiceTrackConfig {
   emotionIntensity: number; // 0.3 to 1.0
   volume: number; // 0.2 to 1.2
   showSubtitles: boolean;
+  clonedVoiceId?: string;
+  cloneStrength?: number; // 0.2 to 1.0
+}
+
+export interface StoryShot {
+  id: string;
+  title: string;
+  prompt: string;
+  duration: number; // seconds, 2 to 15
+  transition: ShotTransition;
+  environment: SceneEnvironment;
+  camera: CameraTrack;
+  layers: SceneLayer[];
+  voiceover?: VoiceTrackConfig;
+}
+
+export interface ResearchedConcept {
+  query: string;
+  aliases?: string[];
+  title: string;
+  summary: string;
+  category:
+    | 'monument'
+    | 'building'
+    | 'dinosaur'
+    | 'bird'
+    | 'sea_creature'
+    | 'animal'
+    | 'vehicle'
+    | 'space'
+    | 'nature'
+    | 'human'
+    | 'festival'
+    | 'food'
+    | 'tech'
+    | 'music'
+    | 'fantasy'
+    | 'object';
+  role?: 'landmark' | 'actor' | 'vehicle' | 'creature' | 'prop' | 'phenomenon';
+  archetype?: string;
+  traits?: string[];
+  mappedKind: LayerKind;
+  mappedStyle?: string;
+  mappedSpecies?: string;
+  mappedBuildingType?: string;
+  primaryColor: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  environmentHint?: GroundStyle | 'night' | 'snow' | null;
+  actionHint?: IdleActionType;
+  trailHint?: TrailEffectType;
+  sizeHint?: number;
+  defaultYHint?: number;
+  customShapes?: CustomShapePrimitive[];
+  source: string;
+}
+
+export interface ResearchedScenePlan {
+  translatedPrompt?: string;
+  environmentHint?: GroundStyle | 'night' | 'snow' | null;
+  visualStyleHint?: VisualStyle;
+  bgmHint?: BgmMood;
+  atmosphereHint?: AtmosphereEffect | null;
+  narrationSummary?: string;
+  suggestedAction?: IdleActionType;
+  researchedAt?: number;
+}
+
+export interface BrainResearchResult {
+  concepts: ResearchedConcept[];
+  scenePlan?: ResearchedScenePlan;
+  researchedAt?: number;
 }
 
 export interface AnimationScene {
   id: string;
   title: string;
   prompt: string;
-  duration: number; // seconds, 3 to 15
+  duration: number; // seconds, 3 to 15 (mirrors active shot or single shot)
   fps: 30 | 60;
   aspectRatio: AspectRatio;
+  visualStyle?: VisualStyle;
+  bgmMood?: BgmMood;
+  bgmVolume?: number; // 0 to 0.6
+  sfxEnabled?: boolean;
+  showTitleHook?: boolean;
+  learnedTopics?: { title: string; summary: string }[];
   environment: SceneEnvironment;
   camera: CameraTrack;
   layers: SceneLayer[];
   voiceover?: VoiceTrackConfig;
+  shots?: StoryShot[];
+  activeShotIndex?: number;
   updatedAt: number;
 }
 

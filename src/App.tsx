@@ -1,20 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Download, Undo2 } from 'lucide-react';
+import { Download, Undo2 } from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
 import { PromptSidebar } from './components/PromptSidebar';
 import { StageCanvas } from './components/StageCanvas';
+import { StoryboardBar } from './components/StoryboardBar';
 import { TemplatesDrawer } from './components/TemplatesDrawer';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { TimelineBar } from './components/TimelineBar';
-import { LearningPanel } from './components/LearningPanel';
 import { PRESET_SCENES } from './data/presets';
-import { applyMotionPromptToScene, generateSceneFromPrompt } from './engine/sceneGenerator';
-import { buildLearningGuidance, clearLearningExamples, loadLearningExamples, saveLearningExample, type LearningExample } from './engine/learningEngine';
-import { applyAnimationKnowledge, loadAnimationKnowledge, type KnowledgePack } from './engine/animationKnowledge';
-import { researchPromptOnInternet } from './engine/internetResearch';
-import { understandPrompt } from './engine/aiUnderstanding';
-import { understandSceneWithLocalAI } from './engine/localSceneAI';
+import { buildMasterAudioForScene, type MasterAudioResult } from './engine/audioMaster';
+import {
+  generateSceneFromPrompt,
+  generateStoryFromPrompt,
+  type StoryGenerationOptions,
+} from './engine/promptParser';
+import {
+  AiClientError,
+  directEditViaAI,
+  directStoryViaAI,
+} from './engine/aiDirectorClient';
+import {
+  applyUnlimitedLocalEdit,
+  enrichSceneWithTrainedVectors,
+  findTrainedSceneForPrompt,
+  learnFromAiScene,
+} from './engine/trainedBrain';
+import {
+  editSceneWithBrowserLlm,
+  generateSceneWithBrowserLlm,
+  type LocalLlmProgress,
+} from './engine/localLlmClient';
+import {
+  matchLearnedConceptsForPrompt,
+  researchPromptOnline,
+} from './engine/webResearcher';
+import {
+  getActiveShotIndex,
+  getSceneShots,
+  getShotStartNormalized,
+  getTotalSceneDuration,
+  syncActiveShotToScene,
+  updateActiveShotOnScene,
+} from './engine/storyboard';
 import {
   audioBufferToWavBlob,
+  speakWithBrowserFallback,
   synthesizeEmotionalVoiceBuffer,
   type SynthesizedVoiceResult,
 } from './engine/voiceEngine';
@@ -23,6 +54,8 @@ import type {
   AspectRatio,
   SavedProject,
   SceneLayer,
+  ShotTransition,
+  StoryShot,
   VoiceTrackConfig,
 } from './types/animation';
 
@@ -283,34 +316,31 @@ export default function App() {
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [localLlmProgress, setLocalLlmProgress] = useState<LocalLlmProgress | null>(null);
+  const lastActionRef = useRef<
+    | {
+        kind: 'create';
+        prompt: string;
+        options?: Partial<StoryGenerationOptions>;
+        engineMode: 'local' | 'browser' | 'cloud';
+      }
+    | { kind: 'move'; prompt: string; engineMode: 'local' | 'browser' | 'cloud' }
+    | null
+  >(null);
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'templates' | 'saved' | null>(null);
-  const [isLearningOpen, setIsLearningOpen] = useState(false);
-  const [internetResearchStatus, setInternetResearchStatus] = useState('');
-  const [knowledgePack, setKnowledgePack] = useState<KnowledgePack | null>(null);
-  const [learningExamples, setLearningExamples] = useState<LearningExample[]>(loadLearningExamples);
 
   const [isVoiceSynthesizing, setIsVoiceSynthesizing] = useState(false);
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
 
   const lastTickRef = useRef<number | null>(null);
+  const normalizedTimeRef = useRef(0);
+  normalizedTimeRef.current = normalizedTime;
   const audioCtxRef = useRef<AudioContext | null>(null);
   const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const voiceCacheRef = useRef<{ key: string; result: SynthesizedVoiceResult } | null>(null);
-  const sceneRef = useRef(scene);
-
-  useEffect(() => {
-    sceneRef.current = scene;
-  }, [scene]);
-
-  useEffect(() => {
-    let active = true;
-    void loadAnimationKnowledge().then((pack) => {
-      if (active && pack) setKnowledgePack(pack);
-    });
-    return () => { active = false; };
-  }, []);
+  const masterCacheRef = useRef<{ key: string; result: MasterAudioResult } | null>(null);
 
   useEffect(() => {
     try {
@@ -335,7 +365,6 @@ export default function App() {
       if (recordHistory) {
         setHistory((prev) => [scene, ...prev].slice(0, 15));
       }
-      sceneRef.current = nextScene;
       setScene(nextScene);
       saveProjectSnapshot(nextScene);
     },
@@ -366,6 +395,8 @@ export default function App() {
         speed: cfg.speed,
         emotionIntensity: cfg.emotionIntensity,
         volume: cfg.volume,
+        clonedVoiceId: cfg.clonedVoiceId || '',
+        cloneStrength: cfg.cloneStrength ?? 0.85,
         prompt: cfg.emotion === 'auto' ? targetScene.prompt : '',
       }),
     []
@@ -390,6 +421,17 @@ export default function App() {
     (result: SynthesizedVoiceResult, cfg: VoiceTrackConfig, offsetSec = 0) => {
       stopActiveVoice();
       if (offsetSec >= result.durationSec) return;
+
+      if (result.usedOfflineFallback) {
+        setIsVoicePlaying(true);
+        speakWithBrowserFallback(
+          cfg.text,
+          result.resolvedEmotion,
+          cfg.character,
+          result.resolvedLanguage
+        );
+        return;
+      }
 
       const AudioCtx =
         window.AudioContext ||
@@ -418,6 +460,69 @@ export default function App() {
     [stopActiveVoice]
   );
 
+  const getMasterCacheKey = useCallback((targetScene: AnimationScene) => {
+    const shots = getSceneShots(targetScene);
+    return JSON.stringify({
+      bgmMood: targetScene.bgmMood,
+      bgmVolume: targetScene.bgmVolume,
+      sfxEnabled: targetScene.sfxEnabled,
+      shots: shots.map((s) => ({
+        duration: s.duration,
+        atmo: s.environment.atmosphere,
+        layers: s.layers.map((l) => l.kind),
+        voice: shots.length === 1 ? targetScene.voiceover ?? s.voiceover : s.voiceover,
+      })),
+    });
+  }, []);
+
+  const playMasterAudioFromNormalized = useCallback(
+    async (targetScene: AnimationScene, normalizedStart: number) => {
+      try {
+        const key = getMasterCacheKey(targetScene);
+        let result = masterCacheRef.current?.key === key ? masterCacheRef.current.result : null;
+        if (!result) {
+          result = await buildMasterAudioForScene(targetScene);
+          if (result) {
+            masterCacheRef.current = { key, result };
+          }
+        }
+        if (!result) return;
+
+        stopActiveVoice();
+        const totalDur = getTotalSceneDuration(targetScene);
+        const offsetSec = Math.max(0, normalizedStart * totalDur);
+        if (offsetSec >= result.durationSec) return;
+
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+          audioCtxRef.current = new AudioCtx();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+
+        const src = ctx.createBufferSource();
+        src.buffer = result.buffer;
+        src.connect(ctx.destination);
+        src.onended = () => {
+          if (activeAudioSourceRef.current === src) {
+            activeAudioSourceRef.current = null;
+            setIsVoicePlaying(false);
+          }
+        };
+        activeAudioSourceRef.current = src;
+        setIsVoicePlaying(true);
+        src.start(0, offsetSec);
+      } catch {
+        // Ignore audio context autoplay restrictions
+      }
+    },
+    [getMasterCacheKey, stopActiveVoice]
+  );
+
   useEffect(() => {
     return () => {
       stopActiveVoice();
@@ -431,25 +536,36 @@ export default function App() {
       return;
     }
 
+    const totalDur = Math.max(1, getTotalSceneDuration(scene));
+    lastTickRef.current = null;
     let rafId = 0;
+
     const step = (now: number) => {
       if (lastTickRef.current === null) {
         lastTickRef.current = now;
+        rafId = requestAnimationFrame(step);
+        return;
       }
-      const dtSec = (now - lastTickRef.current) / 1000;
+
+      const dtSec = Math.min(0.05, Math.max(0, (now - lastTickRef.current) / 1000));
       lastTickRef.current = now;
 
-      setNormalizedTime((prev) => {
-        const next = prev + dtSec / Math.max(1, scene.duration);
-        if (next >= 1) {
-          if (isLooping) {
-            return next % 1;
-          }
+      const next = normalizedTimeRef.current + dtSec / totalDur;
+      if (next >= 1) {
+        if (isLooping) {
+          const wrapped = next % 1;
+          normalizedTimeRef.current = wrapped;
+          setNormalizedTime(wrapped);
+        } else {
+          normalizedTimeRef.current = 1;
+          setNormalizedTime(1);
           setIsPlaying(false);
-          return 1;
+          return;
         }
-        return next;
-      });
+      } else {
+        normalizedTimeRef.current = next;
+        setNormalizedTime(next);
+      }
 
       rafId = requestAnimationFrame(step);
     };
@@ -459,142 +575,311 @@ export default function App() {
       cancelAnimationFrame(rafId);
       lastTickRef.current = null;
     };
-  }, [isPlaying, isLooping, scene.duration, isExportOpen]);
+  }, [isPlaying, isLooping, scene.id, scene, isExportOpen]);
 
-  const handleSaveLearningExample = (entry: Omit<LearningExample, 'id' | 'createdAt'>) => {
-    setLearningExamples(saveLearningExample(entry));
-  };
-
-  const handleClearLearningExamples = () => {
-    clearLearningExamples();
-    setLearningExamples([]);
-  };
-
-  const handleGenerateScene = async (prompt: string): Promise<boolean> => {
-    if (isGenerating) return false;
-    setIsGenerating(true);
-    setErrorMessage(null);
+  const handleGenerateScene = async (
+    prompt: string,
+    options?: Partial<StoryGenerationOptions>,
+    engineMode: 'local' | 'browser' | 'cloud' = 'local'
+  ): Promise<boolean> => {
     stopActiveVoice();
-
+    setErrorMessage(null);
+    setLocalLlmProgress(null);
+    lastActionRef.current = { kind: 'create', prompt, options, engineMode };
+    setIsGenerating(true);
     try {
-      // Render immediately with the reliable local parser. Optional AI/model downloads
-      // and internet research must never hold the Generate button hostage.
-      const understanding = understandPrompt(prompt);
-      const learningGuidance = buildLearningGuidance(prompt);
-      const parsedScene = applyAnimationKnowledge(
-        generateSceneFromPrompt(prompt, scene.aspectRatio, scene.duration, learningGuidance),
-        prompt,
-        knowledgePack,
-      );
-      const requestedAspectRatio = scene.aspectRatio;
-      const requestedDuration = scene.duration;
-      commitSceneChange(parsedScene);
-      const generatedSceneVersion = parsedScene.updatedAt;
+      let nextScene: AnimationScene;
+
+      if (engineMode === 'cloud') {
+        nextScene = await directStoryViaAI(prompt, {
+          aspectRatio: scene.aspectRatio,
+          duration: scene.duration,
+          autoVoice: options?.autoVoice,
+          sfxEnabled: options?.sfxEnabled,
+          showTitleHook: options?.showTitleHook,
+        });
+        learnFromAiScene(nextScene);
+      } else if (engineMode === 'browser') {
+        nextScene = await generateSceneWithBrowserLlm(
+          prompt,
+          {
+            aspectRatio: scene.aspectRatio,
+            duration: scene.duration,
+            autoVoice: options?.autoVoice,
+            sfxEnabled: options?.sfxEnabled,
+            showTitleHook: options?.showTitleHook,
+          },
+          (prog) => setLocalLlmProgress(prog)
+        );
+      } else {
+        const recalled = findTrainedSceneForPrompt(prompt, scene.aspectRatio);
+        if (recalled) {
+          nextScene = {
+            ...recalled,
+            sfxEnabled: options?.sfxEnabled ?? recalled.sfxEnabled,
+            showTitleHook: options?.showTitleHook ?? recalled.showTitleHook,
+          };
+        } else {
+          const brainResult = await researchPromptOnline(prompt).catch(() => ({
+            concepts: matchLearnedConceptsForPrompt(prompt),
+            scenePlan: undefined,
+          }));
+          const built = generateStoryFromPrompt(prompt, {
+            aspectRatio: scene.aspectRatio,
+            duration: scene.duration,
+            learnedConcepts: brainResult.concepts,
+            scenePlan: brainResult.scenePlan,
+            ...options,
+          });
+          nextScene = enrichSceneWithTrainedVectors(built, prompt);
+        }
+      }
+
+      commitSceneChange(nextScene);
       setSelectedLayerId(null);
       setNormalizedTime(0);
       setIsPlaying(true);
-      setInternetResearchStatus('Scene ready • Free AI and internet research running in background…');
-      setIsGenerating(false);
-
-      // Warm up optional free local AI and fetch public references in the background.
-      // A slow model download or unavailable website cannot block scene creation or other controls.
-      void Promise.allSettled([
-        understandSceneWithLocalAI(prompt, (message) => setInternetResearchStatus(message)),
-        researchPromptOnInternet(prompt),
-      ]).then(([localAIResult, researchResult]) => {
-        const ai = localAIResult.status === 'fulfilled' ? localAIResult.value : null;
-        const research = researchResult.status === 'fulfilled' ? researchResult.value : null;
-        let aiLabel = ai?.status === 'ready'
-          ? 'Free local AI ready'
-          : ai?.status === 'unsupported'
-            ? 'WebGPU unavailable; safe fallback active'
-            : 'Safe local fallback active';
-
-        // Use the local model's scene plan in the actual renderer, but never replace
-        // a scene the user has edited or a newer prompt generated in the meantime.
-        if (ai?.status === 'ready' && ai.plan && ai.enhancedPrompt !== prompt) {
-          const current = sceneRef.current;
-          if (current.id === parsedScene.id && current.updatedAt === generatedSceneVersion) {
-            try {
-              const aiScene = applyAnimationKnowledge(
-                generateSceneFromPrompt(ai.enhancedPrompt, requestedAspectRatio, requestedDuration, learningGuidance),
-                prompt,
-                knowledgePack,
-              );
-              const nextAiScene = {
-                ...aiScene,
-                id: parsedScene.id,
-                prompt,
-                updatedAt: Date.now(),
-              };
-              if (sceneRef.current.id === parsedScene.id &&
-                  sceneRef.current.updatedAt === generatedSceneVersion) {
-                commitSceneChange(nextAiScene, false);
-                aiLabel = 'Free local AI plan applied to scene';
-              }
-            } catch {
-              aiLabel = 'Free local AI ready • safe scene fallback kept';
-            }
-          } else {
-            aiLabel = 'Free local AI ready • user edits preserved';
-          }
-        }
-
-        const researchLabel = research?.status === 'online'
-          ? `${research.sources.length} Wikimedia references`
-          : research?.status === 'offline' ? 'internet lookup unavailable' : 'local knowledge';
-        setInternetResearchStatus(`${aiLabel} • ${researchLabel} • ${understanding.memoryMatches} local memories`);
-      });
-
+      playMasterAudioFromNormalized(nextScene, 0).catch(() => {});
       return true;
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Scene generate nahi ho paya. Dobara try karein.');
-      setIsGenerating(false);
+    } catch (err) {
+      if (err instanceof AiClientError) {
+        setErrorMessage(err.message);
+      } else if (err instanceof Error && engineMode === 'browser') {
+        setErrorMessage(`Browser AI error: ${err.message}`);
+      } else {
+        setErrorMessage('Could not create animation right now. Please try again.');
+      }
       return false;
+    } finally {
+      setIsGenerating(false);
+      setLocalLlmProgress(null);
     }
   };
 
-  const handleMovePrompt = async (prompt: string) => {
-    const nextScene = applyMotionPromptToScene(scene, prompt, selectedLayerId);
-    commitSceneChange(nextScene);
-    setNormalizedTime(0);
-    setIsPlaying(true);
+  const handleMovePrompt = async (
+    prompt: string,
+    engineMode: 'local' | 'browser' | 'cloud' = 'local'
+  ) => {
+    setErrorMessage(null);
+    setLocalLlmProgress(null);
+    lastActionRef.current = { kind: 'move', prompt, engineMode };
+    setIsGenerating(true);
+    try {
+      const shots = getSceneShots(scene);
+      const activeIdx = getActiveShotIndex(scene);
+      const activeShot = shots[activeIdx];
+      if (!activeShot) return;
+
+      if (engineMode === 'cloud') {
+        const updatedShot = await directEditViaAI(
+          activeShot,
+          prompt,
+          selectedLayerId,
+          Boolean(activeShot.voiceover?.enabled ?? scene.voiceover?.enabled)
+        );
+        const nextScene = updateActiveShotOnScene(scene, () => updatedShot);
+        learnFromAiScene(nextScene);
+        commitSceneChange(nextScene);
+        setNormalizedTime(getShotStartNormalized(nextScene, activeIdx));
+        setIsPlaying(true);
+      } else if (engineMode === 'browser') {
+        const shotProxy: AnimationScene = {
+          ...scene,
+          prompt: activeShot.prompt,
+          duration: activeShot.duration,
+          environment: activeShot.environment,
+          camera: activeShot.camera,
+          layers: activeShot.layers,
+        };
+        const updated = await editSceneWithBrowserLlm(
+          shotProxy,
+          prompt,
+          selectedLayerId,
+          (prog) => setLocalLlmProgress(prog)
+        );
+        const nextScene = updateActiveShotOnScene(scene, (shot) => ({
+          ...shot,
+          prompt,
+          environment: updated.environment,
+          camera: updated.camera,
+          layers: updated.layers,
+        }));
+        commitSceneChange(nextScene);
+        setNormalizedTime(getShotStartNormalized(nextScene, activeIdx));
+        setIsPlaying(true);
+      } else {
+        const nextScene = updateActiveShotOnScene(scene, (shot) => {
+          const shotProxy: AnimationScene = {
+            ...scene,
+            prompt: shot.prompt,
+            duration: shot.duration,
+            environment: shot.environment,
+            camera: shot.camera,
+            layers: shot.layers,
+          };
+          const updated = applyUnlimitedLocalEdit(shotProxy, prompt, selectedLayerId);
+          return {
+            ...shot,
+            prompt,
+            environment: updated.environment,
+            camera: updated.camera,
+            layers: updated.layers,
+          };
+        });
+        commitSceneChange(nextScene);
+        setNormalizedTime(getShotStartNormalized(nextScene, activeIdx));
+        setIsPlaying(true);
+      }
+    } catch (err) {
+      if (err instanceof AiClientError) {
+        setErrorMessage(err.message);
+      } else if (err instanceof Error && engineMode === 'browser') {
+        setErrorMessage(`Browser AI error: ${err.message}`);
+      } else {
+        setErrorMessage('Could not apply edit. Please try again.');
+      }
+    } finally {
+      setIsGenerating(false);
+      setLocalLlmProgress(null);
+    }
   };
 
-  const handleRetryLast = () => {};
+  const handleUseUnlimitedFallback = () => {
+    const last = lastActionRef.current;
+    if (!last || isGenerating) return;
+    setErrorMessage(null);
+    if (last.kind === 'create') {
+      handleGenerateScene(last.prompt, last.options, 'local');
+    } else {
+      handleMovePrompt(last.prompt, 'local');
+    }
+  };
+
+  const handleRetryLast = () => {
+    const last = lastActionRef.current;
+    if (!last || isGenerating) return;
+    if (last.kind === 'create') {
+      handleGenerateScene(last.prompt, last.options, last.engineMode);
+    } else {
+      handleMovePrompt(last.prompt, last.engineMode);
+    }
+  };
+
+  const handleUpdateSceneSettings = (
+    patch: Partial<Pick<AnimationScene, 'visualStyle' | 'bgmMood' | 'sfxEnabled' | 'showTitleHook'>>
+  ) => {
+    commitSceneChange({
+      ...scene,
+      ...patch,
+      updatedAt: Date.now(),
+    });
+  };
 
   const handleUpdateLayer = (layerId: string, updater: (layer: SceneLayer) => SceneLayer) => {
-    const nextScene: AnimationScene = {
-      ...scene,
-      updatedAt: Date.now(),
-      layers: scene.layers.map((l) => (l.id === layerId ? updater(l) : l)),
-    };
-    setScene(nextScene);
+    setScene((prev) =>
+      updateActiveShotOnScene(prev, (shot) => ({
+        ...shot,
+        layers: shot.layers.map((l) => (l.id === layerId ? updater(l) : l)),
+      }))
+    );
   };
 
   const handleDeleteLayer = (layerId: string) => {
     if (selectedLayerId === layerId) setSelectedLayerId(null);
-    commitSceneChange({
-      ...scene,
-      updatedAt: Date.now(),
-      layers: scene.layers.filter((l) => l.id !== layerId),
-    });
+    const nextScene = updateActiveShotOnScene(scene, (shot) => ({
+      ...shot,
+      layers: shot.layers.filter((l) => l.id !== layerId),
+    }));
+    commitSceneChange(nextScene);
   };
 
   const handleAddLayer = (presetKey: string) => {
     const maxZ = scene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
     const newLayer = buildPresetLayer(presetKey, maxZ + 1);
-    commitSceneChange({
-      ...scene,
-      updatedAt: Date.now(),
-      layers: [...scene.layers, newLayer],
-    });
+    const nextScene = updateActiveShotOnScene(scene, (shot) => ({
+      ...shot,
+      layers: [...shot.layers, newLayer],
+    }));
+    commitSceneChange(nextScene);
     setSelectedLayerId(newLayer.id);
     setIsPlaying(true);
   };
 
+  const handleSelectShot = (index: number) => {
+    stopActiveVoice();
+    const nextScene = syncActiveShotToScene(scene, index);
+    setScene(nextScene);
+    setSelectedLayerId(null);
+    setNormalizedTime(getShotStartNormalized(nextScene, index));
+    setIsPlaying(false);
+  };
+
+  const handleAddShot = () => {
+    stopActiveVoice();
+    const shots = getSceneShots(scene);
+    const activeShot = shots[getActiveShotIndex(scene)];
+    const shotPrompt = activeShot?.prompt || scene.prompt;
+    const generated = generateSceneFromPrompt(
+      shotPrompt,
+      scene.aspectRatio,
+      4,
+      matchLearnedConceptsForPrompt(shotPrompt)
+    );
+    const newShot: StoryShot = {
+      id: `shot_${Date.now()}_${shots.length}`,
+      title: `Shot ${shots.length + 1}`,
+      prompt: activeShot?.prompt || scene.prompt,
+      duration: 4,
+      transition: 'fade',
+      environment: generated.environment,
+      camera: generated.camera,
+      layers: generated.layers,
+    };
+    const nextShots = [...shots, newShot];
+    const nextScene = syncActiveShotToScene(
+      { ...scene, shots: nextShots, updatedAt: Date.now() },
+      nextShots.length - 1
+    );
+    commitSceneChange(nextScene);
+    setSelectedLayerId(null);
+    setNormalizedTime(getShotStartNormalized(nextScene, nextShots.length - 1));
+    setIsPlaying(true);
+  };
+
+  const handleDeleteShot = (index: number) => {
+    const shots = getSceneShots(scene);
+    if (shots.length <= 1) return;
+    stopActiveVoice();
+    const nextShots = shots.filter((_, i) => i !== index);
+    const nextIdx = Math.max(0, Math.min(nextShots.length - 1, index === 0 ? 0 : index - 1));
+    const nextScene = syncActiveShotToScene(
+      { ...scene, shots: nextShots, updatedAt: Date.now() },
+      nextIdx
+    );
+    commitSceneChange(nextScene);
+    setSelectedLayerId(null);
+    setNormalizedTime(getShotStartNormalized(nextScene, nextIdx));
+  };
+
+  const handleChangeTransition = (index: number, transition: ShotTransition) => {
+    const shots = getSceneShots(scene);
+    const nextShots = shots.map((s, i) => (i === index ? { ...s, transition } : s));
+    commitSceneChange({ ...scene, shots: nextShots, updatedAt: Date.now() });
+  };
+
+  const handleChangeShotDuration = (index: number, duration: number) => {
+    const shots = getSceneShots(scene);
+    const nextShots = shots.map((s, i) => (i === index ? { ...s, duration } : s));
+    const synced = syncActiveShotToScene(
+      { ...scene, shots: nextShots, updatedAt: Date.now() },
+      getActiveShotIndex(scene)
+    );
+    commitSceneChange(synced);
+  };
+
   const handleUndo = () => {
     if (history.length === 0) return;
+    stopActiveVoice();
     const [previous, ...rest] = history;
     setHistory(rest);
     setScene(previous);
@@ -604,14 +889,7 @@ export default function App() {
   const handleRestart = () => {
     setNormalizedTime(0);
     setIsPlaying(true);
-    if (scene.voiceover?.enabled && scene.voiceover.text.trim()) {
-      const cfg = scene.voiceover;
-      ensureVoiceSynthesized(cfg, scene)
-        .then((res) => {
-          if (res) playSynthesizedBuffer(res, cfg, 0);
-        })
-        .catch(() => {});
-    }
+    playMasterAudioFromNormalized(scene, 0).catch(() => {});
   };
 
   const handleSeek = (t: number) => {
@@ -621,11 +899,12 @@ export default function App() {
   };
 
   const handleUpdateVoiceConfig = (voiceover: VoiceTrackConfig) => {
-    setScene((prev) => ({
-      ...prev,
-      voiceover,
-      updatedAt: Date.now(),
-    }));
+    setScene((prev) =>
+      updateActiveShotOnScene(prev, (shot) => ({
+        ...shot,
+        voiceover,
+      }))
+    );
   };
 
   const handlePreviewVoice = async (voiceover: VoiceTrackConfig) => {
@@ -636,8 +915,6 @@ export default function App() {
       if (res) {
         playSynthesizedBuffer(res, voiceover, 0);
       }
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Local voice generation failed. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
@@ -651,20 +928,18 @@ export default function App() {
       const neededDuration = res
         ? Math.min(15, Math.max(scene.duration, Math.ceil(res.durationSec + 0.4)))
         : scene.duration;
-      const nextScene: AnimationScene = {
-        ...scene,
+      const nextScene = updateActiveShotOnScene(scene, (shot) => ({
+        ...shot,
         duration: neededDuration,
         voiceover: { ...voiceover, enabled: true },
-        updatedAt: Date.now(),
-      };
+      }));
       commitSceneChange(nextScene);
-      setNormalizedTime(0);
+      const startNorm = getShotStartNormalized(nextScene, getActiveShotIndex(nextScene));
+      setNormalizedTime(startNorm);
       setIsPlaying(true);
       if (res) {
         playSynthesizedBuffer(res, voiceover, 0);
       }
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Could not create the voice audio. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
@@ -685,8 +960,6 @@ export default function App() {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Could not download the voice audio. Please try again.');
     } finally {
       setIsVoiceSynthesizing(false);
     }
@@ -748,21 +1021,8 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsLearningOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/5 hover:text-white whitespace-nowrap shrink-0"
-            title="Teach MotionFrame from corrections"
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Learning
-          </button>
-          {internetResearchStatus && (
-            <span className="max-w-48 truncate text-[10px] text-slate-400" title={internetResearchStatus}>
-              {internetResearchStatus}
-            </span>
-          )}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={() => {
@@ -784,15 +1044,18 @@ export default function App() {
           selectedLayerId={selectedLayerId}
           isGenerating={isGenerating}
           errorMessage={errorMessage}
+          localLlmProgress={localLlmProgress}
           isVoiceSynthesizing={isVoiceSynthesizing}
           isVoicePlaying={isVoicePlaying}
           onSelectLayer={setSelectedLayerId}
           onGenerateScene={handleGenerateScene}
           onMovePrompt={handleMovePrompt}
           onRetryLast={handleRetryLast}
+          onUseUnlimited={handleUseUnlimitedFallback}
           onUpdateLayer={handleUpdateLayer}
           onDeleteLayer={handleDeleteLayer}
           onAddLayer={handleAddLayer}
+          onUpdateSceneSettings={handleUpdateSceneSettings}
           onUpdateVoiceConfig={handleUpdateVoiceConfig}
           onPreviewVoice={handlePreviewVoice}
           onStopVoice={stopActiveVoice}
@@ -853,11 +1116,13 @@ export default function App() {
 
               <select
                 value={scene.duration}
-                aria-label="Animation duration"
-                onChange={(e) => setScene({ ...scene, duration: Number(e.target.value) })}
+                aria-label="Active shot duration"
+                onChange={(e) =>
+                  handleChangeShotDuration(getActiveShotIndex(scene), Number(e.target.value))
+                }
                 className="rounded-md border border-white/10 bg-[#0B0D12] px-2.5 py-1 text-xs text-slate-200 focus:border-[#FF5A36] focus:outline-none font-mono-tabular"
               >
-                {[4, 6, 8, 10, 12, 15].map((sec) => (
+                {[3, 4, 6, 8, 10, 12, 15].map((sec) => (
                   <option key={sec} value={sec}>
                     {sec}s
                   </option>
@@ -885,6 +1150,15 @@ export default function App() {
             onSelectLayer={setSelectedLayerId}
           />
 
+          <StoryboardBar
+            scene={scene}
+            onSelectShot={handleSelectShot}
+            onAddShot={handleAddShot}
+            onDeleteShot={handleDeleteShot}
+            onChangeTransition={handleChangeTransition}
+            onChangeShotDuration={handleChangeShotDuration}
+          />
+
           <TimelineBar
             scene={scene}
             normalizedTime={normalizedTime}
@@ -898,13 +1172,8 @@ export default function App() {
               setIsPlaying(nextPlaying);
               if (!nextPlaying) {
                 stopActiveVoice();
-              } else if (scene.voiceover?.enabled && scene.voiceover.text.trim()) {
-                const cfg = scene.voiceover;
-                ensureVoiceSynthesized(cfg, scene)
-                  .then((res) => {
-                    if (res) playSynthesizedBuffer(res, cfg, startT * scene.duration);
-                  })
-                  .catch(() => {});
+              } else {
+                playMasterAudioFromNormalized(scene, startT).catch(() => {});
               }
             }}
             onRestart={handleRestart}
@@ -919,15 +1188,6 @@ export default function App() {
         scene={scene}
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
-      />
-
-      <LearningPanel
-        isOpen={isLearningOpen}
-        examples={learningExamples}
-        currentPrompt={scene.prompt}
-        onClose={() => setIsLearningOpen(false)}
-        onSave={handleSaveLearningExample}
-        onClear={handleClearLearningExamples}
       />
 
       <TemplatesDrawer
@@ -947,6 +1207,8 @@ export default function App() {
           setSavedProjects((prev) => prev.filter((p) => p.id !== id))
         }
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

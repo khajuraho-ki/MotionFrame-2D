@@ -1,5 +1,10 @@
 import { useRef } from 'react';
 import { Pause, Play, Repeat, RotateCcw } from 'lucide-react';
+import {
+  getSceneShots,
+  getShotStartNormalized,
+  getTotalSceneDuration,
+} from '../engine/storyboard';
 import type { AnimationScene } from '../types/animation';
 
 interface TimelineBarProps {
@@ -47,8 +52,10 @@ export function TimelineBar({
     scrubFromPointer(e.clientX);
   };
 
-  const currentSec = (normalizedTime * scene.duration).toFixed(1);
-  const totalSec = scene.duration.toFixed(1);
+  const totalDuration = getTotalSceneDuration(scene);
+  const shots = getSceneShots(scene);
+  const currentSec = (normalizedTime * totalDuration).toFixed(1);
+  const totalSec = totalDuration.toFixed(1);
 
   return (
     <div className="border-t border-white/10 bg-[#13161F]">
@@ -133,6 +140,16 @@ export function TimelineBar({
           onPointerMove={handlePointerMove}
           className="relative flex-1 cursor-ew-resize select-none bg-[#0D1017]"
         >
+          {/* Shot boundary markers */}
+          {shots.length > 1 &&
+            shots.slice(1).map((shot, idx) => (
+              <div
+                key={`divider_${shot.id}`}
+                className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-white/15"
+                style={{ left: `${getShotStartNormalized(scene, idx + 1) * 100}%` }}
+              />
+            ))}
+
           {/* Playhead line */}
           <div
             className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-[#FF5A36]"

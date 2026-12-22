@@ -12,6 +12,7 @@ import {
   Move,
   Plus,
   RotateCw,
+  Sparkles,
   Square,
   Trash2,
   Volume2,
@@ -19,29 +20,45 @@ import {
 } from 'lucide-react';
 import type {
   AnimationScene,
+  BgmMood,
   IdleActionType,
   SceneLayer,
   TrailEffectType,
+  VisualStyle,
   VoiceCharacter,
   VoiceEmotion,
   VoiceTrackConfig,
 } from '../types/animation';
+import type { StoryGenerationOptions } from '../engine/promptParser';
+import type { LocalLlmProgress } from '../engine/localLlmClient';
 import { DEFAULT_VOICE_CONFIG, resolveVoiceEmotion } from '../engine/voiceEngine';
+import { VoiceClonerPanel } from './VoiceClonerPanel';
+
+type EngineMode = 'local' | 'browser' | 'cloud';
 
 interface PromptSidebarProps {
   scene: AnimationScene;
   selectedLayerId: string | null;
   isGenerating: boolean;
   errorMessage: string | null;
+  localLlmProgress: LocalLlmProgress | null;
   isVoiceSynthesizing: boolean;
   isVoicePlaying: boolean;
   onSelectLayer: (layerId: string | null) => void;
-  onGenerateScene: (prompt: string) => Promise<boolean>;
-  onMovePrompt: (prompt: string) => Promise<void>;
+  onGenerateScene: (
+    prompt: string,
+    options?: Partial<StoryGenerationOptions>,
+    engineMode?: EngineMode
+  ) => Promise<boolean>;
+  onMovePrompt: (prompt: string, engineMode?: EngineMode) => Promise<void>;
   onRetryLast: () => void;
+  onUseUnlimited: () => void;
   onUpdateLayer: (layerId: string, updater: (layer: SceneLayer) => SceneLayer) => void;
   onDeleteLayer: (layerId: string) => void;
   onAddLayer: (presetKey: string) => void;
+  onUpdateSceneSettings: (
+    patch: Partial<Pick<AnimationScene, 'visualStyle' | 'bgmMood' | 'sfxEnabled' | 'showTitleHook'>>
+  ) => void;
   onUpdateVoiceConfig: (voiceover: VoiceTrackConfig) => void;
   onPreviewVoice: (voiceover: VoiceTrackConfig) => Promise<void>;
   onStopVoice: () => void;
@@ -50,9 +67,32 @@ interface PromptSidebarProps {
 }
 
 const CREATE_EXAMPLES = [
-  'Ek orange billi park me uchhal rahi hai aur titli ud rahi hai',
-  'Ek red car night city me fast chal rahi hai with rain',
-  'Ek ladka ro raha hai aur aansuon se balti bhar gayi',
+  'रोहित 9,000 रुपये की मासिक सैलरी पर सिक्योरिटी गार्ड की नौकरी करता है।',
+  'रोहित सुबह ऑफिस जाता है। फिर लैपटॉप पर मेहनत से काम करता है। शाम को वह पार्क में खुशी से खेलता है।',
+  'साफ़ यूनिफ़ॉर्म और किट के साथ घर आकर सुरक्षित और आरामदायक तरीके से सैंपल लेते हुए।',
+  'टीचर क्लासरूम में ब्लैकबोर्ड पर बच्चों को पढ़ा रही है।',
+  'Ek submarine aur blue whale deep ocean me tair rahe hain',
+  'Eiffel tower par superhero aur dragon ud rahe hain',
+];
+
+const VISUAL_STYLES: { value: VisualStyle; label: string }[] = [
+  { value: 'cartoon', label: '2D Cartoon' },
+  { value: 'cinematic', label: 'Cinematic Film' },
+  { value: 'anime', label: 'Anime Bloom' },
+  { value: 'neon', label: 'Neon Cyberpunk' },
+  { value: 'vintage', label: 'Vintage Sepia' },
+  { value: 'storybook', label: 'Storybook Paper' },
+];
+
+const BGM_MOODS: { value: BgmMood; label: string }[] = [
+  { value: 'auto', label: 'Auto Music' },
+  { value: 'happy', label: 'Happy Pop' },
+  { value: 'emotional', label: 'Emotional Piano' },
+  { value: 'action', label: 'Action Beat' },
+  { value: 'epic', label: 'Epic Adventure' },
+  { value: 'scary', label: 'Suspense / Scary' },
+  { value: 'lofi', label: 'Lo-Fi Chill' },
+  { value: 'none', label: 'No Music' },
 ];
 
 const MOVE_EXAMPLES = [
@@ -149,15 +189,18 @@ export function PromptSidebar({
   selectedLayerId,
   isGenerating,
   errorMessage,
+  localLlmProgress,
   isVoiceSynthesizing,
   isVoicePlaying,
   onSelectLayer,
   onGenerateScene,
   onMovePrompt,
   onRetryLast,
+  onUseUnlimited,
   onUpdateLayer,
   onDeleteLayer,
   onAddLayer,
+  onUpdateSceneSettings,
   onUpdateVoiceConfig,
   onPreviewVoice,
   onStopVoice,
@@ -168,6 +211,8 @@ export function PromptSidebar({
   const [promptText, setPromptText] = useState('');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [voiceAppliedFlash, setVoiceAppliedFlash] = useState(false);
+  const [autoVoiceOnGenerate, setAutoVoiceOnGenerate] = useState(true);
+  const [engineMode, setEngineMode] = useState<EngineMode>('local');
 
   const voiceConfig: VoiceTrackConfig = scene.voiceover ?? DEFAULT_VOICE_CONFIG;
   const resolvedEmotion = resolveVoiceEmotion(voiceConfig, scene);
@@ -177,18 +222,25 @@ export function PromptSidebar({
     onUpdateVoiceConfig({ ...voiceConfig, ...patch });
   };
 
+  const buildGenerationOptions = (): Partial<StoryGenerationOptions> => ({
+    autoVoice: autoVoiceOnGenerate,
+    useWebResearch: engineMode === 'local',
+    sfxEnabled: scene.sfxEnabled ?? true,
+    showTitleHook: scene.showTitleHook ?? false,
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = promptText.trim();
     if (!trimmed || isGenerating) return;
 
     if (mode === 'create') {
-      const ok = await onGenerateScene(trimmed);
+      const ok = await onGenerateScene(trimmed, buildGenerationOptions(), engineMode);
       if (ok) {
         setPromptText('');
       }
     } else if (mode === 'move') {
-      await onMovePrompt(trimmed);
+      await onMovePrompt(trimmed, engineMode);
       setPromptText('');
     }
   };
@@ -196,9 +248,9 @@ export function PromptSidebar({
   const handleQuickPrompt = async (text: string) => {
     if (isGenerating) return;
     if (mode === 'create') {
-      await onGenerateScene(text);
+      await onGenerateScene(text, buildGenerationOptions(), engineMode);
     } else if (mode === 'move') {
-      await onMovePrompt(text);
+      await onMovePrompt(text, engineMode);
     }
   };
 
@@ -297,7 +349,7 @@ export function PromptSidebar({
         </div>
 
         {mode === 'voice' ? (
-          <div className="space-y-3">
+          <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-0.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-300 font-medium">Emotional Dialogue / Script</span>
               <span className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] capitalize text-[#FF856B]">
@@ -311,6 +363,13 @@ export function PromptSidebar({
               rows={3}
               placeholder='Dialogue likhein (Hindi / Hinglish / English) — e.g. "Mera dil toot gaya... please mat jao!"'
               className="w-full resize-none rounded-lg border border-white/10 bg-[#0B0D12] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-[#FF5A36] focus:outline-none"
+            />
+
+            <VoiceClonerPanel
+              selectedVoiceId={voiceConfig.clonedVoiceId}
+              cloneStrength={voiceConfig.cloneStrength ?? 0.85}
+              onSelectVoice={(clonedVoiceId) => patchVoice({ clonedVoiceId })}
+              onChangeStrength={(cloneStrength) => patchVoice({ cloneStrength })}
             />
 
             <div className="grid grid-cols-2 gap-2">
@@ -460,7 +519,9 @@ export function PromptSidebar({
                   ) : (
                     <>
                       <Volume2 className="h-4 w-4" />
-                      Preview Emotional Voice
+                      {voiceConfig.clonedVoiceId
+                        ? 'Preview Cloned Voice'
+                        : 'Preview Emotional Voice'}
                     </>
                   )}
                 </button>
@@ -550,23 +611,180 @@ export function PromptSidebar({
                 placeholder={
                   mode === 'move'
                     ? 'e.g. "Is character ko jump karvao aur right side bhagao" or "Make it fly and spin"'
-                    : 'e.g. "A cute blue robot dancing in a rainy neon city"'
+                    : 'e.g. "Subah ladka school jata hai, fir park me khelta hai" (single ya multi-shot story likhein)'
                 }
                 className="w-full resize-none rounded-lg border border-white/10 bg-[#0B0D12] px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#FF5A36] focus:outline-none"
               />
 
-              {errorMessage && (
-                <div className="flex items-start justify-between gap-2 rounded-md bg-rose-500/10 px-2.5 py-2 text-xs text-rose-300">
-                  <span>{errorMessage}</span>
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/8 bg-[#0B0D12] p-1">
                   <button
                     type="button"
-                    onClick={onRetryLast}
-                    disabled={isGenerating}
-                    className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-0.5 font-medium text-rose-200 hover:bg-rose-500/30 shrink-0"
+                    onClick={() => setEngineMode('local')}
+                    className={`rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      engineMode === 'local'
+                        ? 'bg-[#1D2230] text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    <RotateCw className="h-3 w-3" />
-                    Retry
+                    Local
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setEngineMode('browser')}
+                    className={`rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      engineMode === 'browser'
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Browser AI
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEngineMode('cloud')}
+                    className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      engineMode === 'cloud'
+                        ? 'bg-[#FF5A36]/20 text-[#FF856B]'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Cloud AI
+                  </button>
+                </div>
+                {engineMode === 'browser' && !isGenerating && (
+                  <p className="px-0.5 text-[10px] leading-snug text-slate-400">
+                    Free unlimited Qwen2.5 in-browser model (~350MB cached once on first run).
+                  </p>
+                )}
+              </div>
+
+              {mode === 'create' && (
+                <div className="space-y-2 rounded-lg border border-white/8 bg-[#0B0D12] p-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] text-slate-400">Visual Style</label>
+                      <select
+                        value={scene.visualStyle || 'cartoon'}
+                        onChange={(e) =>
+                          onUpdateSceneSettings({ visualStyle: e.target.value as VisualStyle })
+                        }
+                        className="w-full rounded border border-white/10 bg-[#13161F] px-2 py-1 text-[11px] text-white focus:border-[#FF5A36] focus:outline-none"
+                      >
+                        {VISUAL_STYLES.map((st) => (
+                          <option key={st.value} value={st.value}>
+                            {st.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] text-slate-400">BGM Music</label>
+                      <select
+                        value={scene.bgmMood || 'auto'}
+                        onChange={(e) =>
+                          onUpdateSceneSettings({ bgmMood: e.target.value as BgmMood })
+                        }
+                        className="w-full rounded border border-white/10 bg-[#13161F] px-2 py-1 text-[11px] text-white focus:border-[#FF5A36] focus:outline-none"
+                      >
+                        {BGM_MOODS.map((bg) => (
+                          <option key={bg.value} value={bg.value}>
+                            {bg.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-300">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={autoVoiceOnGenerate}
+                        onChange={(e) => setAutoVoiceOnGenerate(e.target.checked)}
+                        className="rounded accent-[#FF5A36]"
+                      />
+                      <span>Auto Voice</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={scene.sfxEnabled !== false}
+                        onChange={(e) => onUpdateSceneSettings({ sfxEnabled: e.target.checked })}
+                        className="rounded accent-[#FF5A36]"
+                      />
+                      <span>Sound FX</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(scene.showTitleHook)}
+                        onChange={(e) =>
+                          onUpdateSceneSettings({ showTitleHook: e.target.checked })
+                        }
+                        className="rounded accent-[#FF5A36]"
+                      />
+                      <span>Title Card</span>
+                    </label>
+                  </div>
+
+                  {scene.learnedTopics && scene.learnedTopics.length > 0 && (
+                    <div
+                      title={scene.learnedTopics[0].summary}
+                      className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300"
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0 text-[#FF856B]" />
+                      <span className="truncate">
+                        {scene.learnedTopics[0].summary || scene.learnedTopics.map((t) => t.title).join(', ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {errorMessage && (
+                <div className="space-y-2 rounded-md bg-rose-500/10 px-2.5 py-2 text-xs text-rose-300">
+                  <div>{errorMessage}</div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEngineMode('local');
+                        onUseUnlimited();
+                      }}
+                      disabled={isGenerating}
+                      className="inline-flex items-center gap-1 rounded bg-[#FF5A36] px-2.5 py-1 font-medium text-white hover:bg-[#e84b28] shrink-0"
+                    >
+                      Use Unlimited
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onRetryLast}
+                      disabled={isGenerating}
+                      className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-1 font-medium text-rose-200 hover:bg-rose-500/30 shrink-0"
+                    >
+                      <RotateCw className="h-3 w-3" />
+                      Retry
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {localLlmProgress && localLlmProgress.phase === 'loading' && (
+                <div className="space-y-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-200">
+                  <div className="flex items-center justify-between">
+                    <span>
+                      Loading Browser AI ({localLlmProgress.device === 'webgpu' ? 'WebGPU' : 'WASM'})
+                    </span>
+                    <span className="font-mono-tabular">{localLlmProgress.progress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/40">
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-300"
+                      style={{ width: `${localLlmProgress.progress}%` }}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -578,12 +796,20 @@ export function PromptSidebar({
                 {isGenerating ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    {mode === 'create' ? 'Creating Scene...' : 'Applying Motion...'}
+                    {localLlmProgress?.phase === 'loading'
+                      ? `Downloading Model (${localLlmProgress.progress}%)`
+                      : localLlmProgress?.phase === 'generating'
+                        ? 'Thinking Offline...'
+                        : mode === 'create'
+                          ? engineMode === 'cloud'
+                            ? 'Directing Story...'
+                            : 'Creating Scene...'
+                          : 'Updating Scene...'}
                   </>
                 ) : (
                   <>
                     <span>
-                      {mode === 'create' ? 'Generate 2D Animation' : 'Animate with Prompt'}
+                      {mode === 'create' ? 'Generate Story Video' : 'Animate with Prompt'}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </>

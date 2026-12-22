@@ -3,8 +3,11 @@ import type {
   EasingType,
   Keyframe,
   SceneLayer,
+  StoryShot,
+  VisualStyle,
 } from '../types/animation';
 import { getActiveSubtitleText } from './voiceEngine';
+import { resolveStoryboardFrame } from './storyboard';
 
 export interface EvaluatedLayerState {
   x: number; // % 0..100
@@ -16,6 +19,10 @@ export interface EvaluatedLayerState {
   actionPhase: number; // radians
   actionType: string;
   normalizedTime: number; // 0..1
+  velocityX?: number; // % per normalized unit
+  groundOffsetY?: number; // % vertical lift above ground plane
+  isSpeaking?: boolean;
+  speechClock?: number;
 }
 
 function applyEasing(t: number, easing: EasingType): number {
@@ -89,6 +96,12 @@ export function evaluateLayerState(
   duration: number
 ): EvaluatedLayerState {
   const base = evaluateKeyframes(layer.keyframes, normalizedTime);
+  const eps = 0.015;
+  const ahead = evaluateKeyframes(layer.keyframes, Math.min(1, normalizedTime + eps));
+  const behind = evaluateKeyframes(layer.keyframes, Math.max(0, normalizedTime - eps));
+  const dtSpan = Math.max(0.005, Math.min(1, normalizedTime + eps) - Math.max(0, normalizedTime - eps));
+  const velocityX = (ahead.x - behind.x) / dtSpan;
+
   const mb = layer.motionBehavior;
   const elapsed = normalizedTime * duration;
   const speed = mb.actionSpeed || 1;
@@ -103,69 +116,86 @@ export function evaluateLayerState(
 
   switch (mb.idleAction) {
     case 'walk':
-      dy = -Math.abs(Math.sin(phase * 1.4)) * 1.8 * amp;
-      dRot = Math.sin(phase * 1.4) * 3 * amp;
+      dy = -Math.abs(Math.sin(phase * 1.4)) * 1.6 * amp;
+      dRot = Math.sin(phase * 1.4) * 1.6 * amp;
       break;
     case 'run':
-      dy = -Math.abs(Math.sin(phase * 2.2)) * 3.0 * amp;
-      dRot = Math.sin(phase * 2.2) * 6 * amp;
+      dy = -Math.abs(Math.sin(phase * 2.2)) * 2.6 * amp;
+      dRot = 3.5 + Math.sin(phase * 2.2) * 3.5 * amp;
       break;
     case 'jump': {
       const hop = Math.abs(Math.sin(phase * 1.1));
-      dy = -hop * 12 * amp;
+      dy = -hop * 11 * amp;
       if (mb.squashStretch) {
-        const squash = hop < 0.18 ? 0.16 * amp : -0.1 * hop * amp;
+        const squash = hop < 0.16 ? 0.14 * amp : -0.08 * hop * amp;
         sx *= 1 + squash;
         sy *= 1 - squash;
       }
       break;
     }
     case 'bounce': {
-      const b = Math.abs(Math.sin(phase * 1.5));
-      dy = -b * 8 * amp;
+      const b = Math.abs(Math.sin(phase * 1.4));
+      dy = -b * 6.5 * amp;
       if (mb.squashStretch && b < 0.2) {
-        sx *= 1 + 0.15 * amp;
-        sy *= 1 - 0.15 * amp;
+        sx *= 1 + 0.12 * amp;
+        sy *= 1 - 0.12 * amp;
       }
       break;
     }
     case 'fly':
     case 'float':
-      dy = Math.sin(phase * 0.8) * 3.5 * amp;
-      dRot = Math.sin(phase * 0.6) * 4 * amp;
+      dy = Math.sin(phase * 0.85) * 3.2 * amp;
+      dRot = Math.sin(phase * 0.65) * 3.2 * amp;
       break;
     case 'spin':
       dRot = elapsed * 180 * speed;
       break;
     case 'pulse': {
-      const p = 1 + Math.sin(phase * 1.5) * 0.12 * amp;
+      const p = 1 + Math.sin(phase * 1.4) * 0.1 * amp;
       sx *= p;
       sy *= p;
       break;
     }
     case 'sway':
-      dRot = Math.sin(phase * 0.7) * 7 * amp;
+      dRot = Math.sin(phase * 0.7) * 5.5 * amp;
       break;
     case 'drive':
-      dy = Math.sin(phase * 5) * 0.45 * amp;
+      dy = Math.sin(phase * 4.5) * 0.35 * amp;
       break;
     case 'swim':
-      dy = Math.sin(phase * 1.2) * 2.5 * amp;
-      dRot = Math.sin(phase * 1.2) * 5 * amp;
+      dy = Math.sin(phase * 1.2) * 2.4 * amp;
+      dRot = Math.sin(phase * 1.2) * 4.5 * amp;
       break;
     case 'orbit':
       dx = Math.cos(phase * 0.8) * 4.5 * amp;
       dy = Math.sin(phase * 0.8) * 3.0 * amp;
       break;
-    case 'shake':
-      dx = Math.sin(phase * 9) * 1.2 * amp;
-      dy = Math.cos(phase * 11) * 1.0 * amp;
+    case 'shake': {
+      // Smooth organic sobbing / engine rumble instead of harsh high-frequency strobe jitter
+      const isRocketOrVehicle = layer.kind === 'rocket' || layer.kind === 'car' || layer.kind === 'train';
+      const freq = isRocketOrVehicle ? 5.2 : 2.6;
+      dx = Math.sin(phase * freq) * (isRocketOrVehicle ? 0.8 : 0.45) * amp;
+      dy = Math.abs(Math.sin(phase * (freq * 0.7))) * (isRocketOrVehicle ? 0.7 : 1.0) * amp;
+      if (!isRocketOrVehicle) {
+        dRot = Math.sin(phase * 1.8) * 2.2 * amp;
+      }
       break;
-    case 'wave':
-      dRot = Math.sin(phase * 1.2) * 3 * amp;
+    }
+    case 'wave': {
+      const breathe = Math.sin(phase * 1.1);
+      dy = breathe * 0.5 * amp;
+      dRot = Math.sin(phase * 0.9) * 1.8 * amp;
       break;
-    default:
+    }
+    default: {
+      // Subtle alive breathing for humans & animals even in static pose
+      if (layer.kind === 'character_human' || layer.kind === 'animal') {
+        const breathe = Math.sin(elapsed * 2.6);
+        sy *= 1 + breathe * 0.015;
+        sx *= 1 - breathe * 0.01;
+      }
       break;
+    }
   }
 
   return {
@@ -178,6 +208,8 @@ export function evaluateLayerState(
     actionPhase: phase,
     actionType: mb.idleAction,
     normalizedTime,
+    velocityX,
+    groundOffsetY: dy,
   };
 }
 
@@ -202,90 +234,6 @@ function drawRoundedRect(
   ctx.arcTo(x, y + h, x, y, radius);
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
-}
-
-function drawPathologyLabBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number) {
-  // Wall-mounted pathology sign
-  const signX = width * 0.62;
-  const signY = height * 0.105;
-  const signW = width * 0.29;
-  const signH = height * 0.105;
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#0F766E';
-  ctx.lineWidth = Math.max(2, width * 0.003);
-  drawRoundedRect(ctx, signX, signY, signW, signH, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#0F766E';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold ${Math.max(11, width * 0.022)}px Arial, sans-serif`;
-  ctx.fillText('PATHOLOGY LAB', signX + signW * 0.55, signY + signH * 0.52);
-
-  // Medical cross icon on the sign
-  ctx.fillStyle = '#DC2626';
-  ctx.fillRect(signX + signW * 0.08, signY + signH * 0.27, signW * 0.08, signH * 0.46);
-  ctx.fillRect(signX + signW * 0.025, signY + signH * 0.43, signW * 0.19, signH * 0.14);
-
-  // Microscope on a laboratory counter, kept in the background/right side
-  const mx = width * 0.79;
-  const my = height * 0.58;
-  const unit = Math.min(width, height) * 0.19;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#334155';
-  ctx.fillStyle = '#64748B';
-  ctx.lineWidth = Math.max(4, unit * 0.095);
-
-  // Eyepiece and angled optical tube
-  ctx.beginPath();
-  ctx.moveTo(mx - unit * 0.22, my - unit * 0.92);
-  ctx.lineTo(mx - unit * 0.03, my - unit * 0.78);
-  ctx.lineTo(mx + unit * 0.18, my - unit * 0.40);
-  ctx.stroke();
-  ctx.strokeStyle = '#0F766E';
-  ctx.lineWidth = Math.max(6, unit * 0.16);
-  ctx.beginPath();
-  ctx.moveTo(mx - unit * 0.28, my - unit * 0.98);
-  ctx.lineTo(mx - unit * 0.12, my - unit * 0.88);
-  ctx.stroke();
-
-  // Objective lens
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = Math.max(4, unit * 0.09);
-  ctx.beginPath();
-  ctx.moveTo(mx + unit * 0.12, my - unit * 0.48);
-  ctx.lineTo(mx + unit * 0.28, my - unit * 0.28);
-  ctx.stroke();
-
-  // Stage and specimen slide
-  ctx.fillStyle = '#94A3B8';
-  drawRoundedRect(ctx, mx - unit * 0.03, my - unit * 0.18, unit * 0.60, unit * 0.12, 4);
-  ctx.fill();
-  ctx.fillStyle = '#BAE6FD';
-  ctx.fillRect(mx + unit * 0.12, my - unit * 0.22, unit * 0.28, unit * 0.035);
-
-  // Arm, focus knob and base
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = Math.max(7, unit * 0.14);
-  ctx.beginPath();
-  ctx.moveTo(mx + unit * 0.18, my - unit * 0.35);
-  ctx.quadraticCurveTo(mx + unit * 0.62, my + unit * 0.02, mx + unit * 0.30, my + unit * 0.48);
-  ctx.stroke();
-  ctx.fillStyle = '#0F766E';
-  ctx.beginPath();
-  ctx.arc(mx + unit * 0.43, my - unit * 0.03, unit * 0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#334155';
-  drawRoundedRect(ctx, mx - unit * 0.08, my + unit * 0.42, unit * 0.80, unit * 0.16, 8);
-  ctx.fill();
-
-  // Counter line beneath the microscope
-  ctx.fillStyle = '#CBD5E1';
-  drawRoundedRect(ctx, mx - unit * 0.35, my + unit * 0.62, unit * 1.28, unit * 0.10, 5);
-  ctx.fill();
-  ctx.restore();
 }
 
 function drawEnvironment(
@@ -451,16 +399,38 @@ function drawEnvironment(
       break;
     }
     case 'floor': {
-      if (/(pathology|microscope|पैथोलॉजी|माइक्रोस्कोप|प्रयोगशाला|जांच केंद्र|जाँच केंद्र)/i.test(scene.prompt || '')) {
-        drawPathologyLabBackdrop(ctx, width, height);
+      const isClinicalFloor =
+        env.groundColor === '#E2E8F0' || env.groundColor === '#CBD5E1';
+
+      if (isClinicalFloor) {
+        // Subtle hygienic lower wall wainscot panel
+        ctx.fillStyle = 'rgba(219, 234, 254, 0.55)';
+        ctx.fillRect(0, groundY * 0.62, width, groundY * 0.38);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.fillRect(0, groundY * 0.62, width, 2);
+
+        // Clean medical cross emblem on upper-right wall
+        const emblemR = Math.min(width, height) * 0.045;
+        const emblemX = width * 0.88;
+        const emblemY = height * 0.16;
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.12)';
+        ctx.beginPath();
+        ctx.arc(emblemX, emblemY, emblemR * 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0EA5E9';
+        drawRoundedRect(ctx, emblemX - emblemR * 0.22, emblemY - emblemR * 0.72, emblemR * 0.44, emblemR * 1.44, 3);
+        ctx.fill();
+        drawRoundedRect(ctx, emblemX - emblemR * 0.72, emblemY - emblemR * 0.22, emblemR * 1.44, emblemR * 0.44, 3);
+        ctx.fill();
       }
+
       // Subtle indoor framed window on back wall
       const winW = Math.min(width, height) * 0.24;
       const winH = winW * 0.72;
       const winX = width * 0.12;
       const winY = height * 0.16;
-      ctx.fillStyle = '#BAE6FD';
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.fillStyle = isClinicalFloor ? '#E0F2FE' : '#BAE6FD';
+      ctx.strokeStyle = isClinicalFloor ? 'rgba(148, 163, 184, 0.45)' : 'rgba(15, 23, 42, 0.28)';
       ctx.lineWidth = 3;
       drawRoundedRect(ctx, winX, winY, winW, winH, 6);
       ctx.fill();
@@ -475,7 +445,7 @@ function drawEnvironment(
       // Baseboard & floor
       ctx.fillStyle = env.groundColor || '#1E293B';
       ctx.fillRect(0, groundY, width, height - groundY);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+      ctx.fillStyle = isClinicalFloor ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.12)';
       ctx.fillRect(0, groundY - 8, width, 8);
       ctx.strokeStyle = env.groundAccent || 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1.5;
@@ -672,28 +642,52 @@ function drawFace(
   y: number,
   r: number,
   expression: string | undefined,
-  phase: number
+  phase: number,
+  isSpeaking?: boolean,
+  speechClock?: number
 ) {
-  const blink = Math.sin(phase * 0.45) > 0.96;
+  const expr = expression || 'happy';
+  const blink = Math.sin(phase * 0.45) > 0.965;
   ctx.fillStyle = '#0F172A';
   ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = Math.max(1.5, r * 0.1);
+  ctx.lineWidth = Math.max(1.3, r * 0.085);
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  const eyeY = y - r * 0.1;
-  const eyeDX = r * 0.34;
+  const eyeY = y - r * 0.12;
+  const eyeDX = r * 0.35;
 
-  if (expression === 'crying') {
-    // Rosy/flushed cheeks
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+  // Warm cheek blush for lively emotional states
+  if (['happy', 'excited', 'laughing', 'crying'].includes(expr)) {
+    ctx.fillStyle = expr === 'crying' ? 'rgba(244, 63, 94, 0.32)' : 'rgba(244, 63, 94, 0.18)';
     ctx.beginPath();
-    ctx.arc(x - eyeDX * 1.15, eyeY + r * 0.25, r * 0.14, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX * 1.15, eyeY + r * 0.25, r * 0.14, 0, Math.PI * 2);
+    ctx.ellipse(x - eyeDX * 1.25, eyeY + r * 0.28, r * 0.15, r * 0.09, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + eyeDX * 1.25, eyeY + r * 0.28, r * 0.15, r * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Subtle nose bridge/tip so face reads as a real human portrait, not an emoji
+  ctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
+  ctx.lineWidth = Math.max(1.2, r * 0.065);
+  ctx.beginPath();
+  ctx.moveTo(x + r * 0.02, eyeY + r * 0.05);
+  ctx.quadraticCurveTo(x + r * 0.11, eyeY + r * 0.2, x + r * 0.01, eyeY + r * 0.24);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = Math.max(1.4, r * 0.09);
+
+  if (expr === 'crying') {
+    // Furrowed worried eyebrows
+    ctx.beginPath();
+    ctx.moveTo(x - eyeDX - r * 0.16, eyeY - r * 0.2);
+    ctx.lineTo(x - eyeDX + r * 0.14, eyeY - r * 0.32);
+    ctx.moveTo(x + eyeDX + r * 0.16, eyeY - r * 0.2);
+    ctx.lineTo(x + eyeDX - r * 0.14, eyeY - r * 0.32);
+    ctx.stroke();
 
     // Squeezed crying eyes (><)
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(1.8, r * 0.11);
+    ctx.lineWidth = Math.max(1.6, r * 0.105);
     ctx.beginPath();
     ctx.moveTo(x - eyeDX - r * 0.14, eyeY - r * 0.08);
     ctx.lineTo(x - eyeDX + r * 0.06, eyeY);
@@ -703,68 +697,84 @@ function drawFace(
     ctx.lineTo(x + eyeDX + r * 0.14, eyeY + r * 0.08);
     ctx.stroke();
 
-    // Animated streaming tear waterfalls from both eyes
-    const streamW = Math.max(2.5, r * 0.16);
+    // Streaming tear waterfalls + droplets
+    const streamW = Math.max(2.2, r * 0.15);
     ctx.fillStyle = '#38BDF8';
     for (const side of [-1, 1]) {
       const ex = x + side * eyeDX;
       ctx.beginPath();
       ctx.moveTo(ex - streamW * 0.45, eyeY + r * 0.08);
-      ctx.quadraticCurveTo(ex + side * r * 0.18, eyeY + r * 0.48, ex + side * r * 0.1, eyeY + r * 0.85);
-      ctx.lineTo(ex - streamW * 0.3, eyeY + r * 0.85);
+      ctx.quadraticCurveTo(ex + side * r * 0.18, eyeY + r * 0.48, ex + side * r * 0.1, eyeY + r * 0.84);
+      ctx.lineTo(ex - streamW * 0.3, eyeY + r * 0.84);
       ctx.closePath();
       ctx.fill();
 
-      // Falling tear droplets
       for (let d = 0; d < 2; d++) {
         const dropProg = ((phase * 0.6 + d * 0.5) % 1);
         const dropX = ex + side * (r * 0.1 + dropProg * r * 0.12);
-        const dropY = eyeY + r * (0.32 + dropProg * 0.85);
+        const dropY = eyeY + r * (0.32 + dropProg * 0.82);
         ctx.fillStyle = '#0EA5E9';
         ctx.beginPath();
-        ctx.arc(dropX, dropY, r * 0.09, 0, Math.PI * 2);
+        ctx.arc(dropX, dropY, r * 0.08, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Wide crying/wailing mouth
-    const mouthY = y + r * 0.3;
+    // Wide crying/wailing mouth with tongue
+    const mouthY = y + r * 0.33;
     const tremble = Math.sin(phase * 4) * r * 0.03;
-    ctx.fillStyle = '#EF4444';
+    ctx.fillStyle = '#991B1B';
     ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(1.5, r * 0.09);
+    ctx.lineWidth = Math.max(1.4, r * 0.085);
     ctx.beginPath();
-    ctx.ellipse(x, mouthY + tremble, r * 0.2, r * 0.16, 0, Math.PI, 0);
-    ctx.quadraticCurveTo(x, mouthY + r * 0.08, x - r * 0.2, mouthY + tremble);
+    ctx.ellipse(x, mouthY + tremble, r * 0.21, r * 0.15, 0, Math.PI, 0);
+    ctx.quadraticCurveTo(x, mouthY + r * 0.1, x - r * 0.21, mouthY + tremble);
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(x, mouthY + r * 0.02 + tremble, r * 0.1, r * 0.05, 0, 0, Math.PI * 2);
+    ctx.fill();
     return;
   }
 
-  if (expression === 'laughing') {
-    // Happy curved ^ ^ eyes
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(1.8, r * 0.11);
+  if (expr === 'laughing') {
+    // Raised happy brows
     ctx.beginPath();
-    ctx.arc(x - eyeDX, eyeY + r * 0.04, r * 0.14, Math.PI * 1.1, -0.1);
+    ctx.arc(x - eyeDX, eyeY - r * 0.22, r * 0.16, Math.PI * 1.15, -0.15);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x + eyeDX, eyeY + r * 0.04, r * 0.14, Math.PI * 1.1, -0.1);
+    ctx.arc(x + eyeDX, eyeY - r * 0.22, r * 0.16, Math.PI * 1.15, -0.15);
     ctx.stroke();
 
-    const mouthY = y + r * 0.2;
-    ctx.fillStyle = '#EF4444';
+    // Joyful ^ ^ eyes
+    ctx.lineWidth = Math.max(1.7, r * 0.11);
     ctx.beginPath();
-    ctx.arc(x, mouthY, r * 0.27, 0.05, Math.PI - 0.05);
+    ctx.arc(x - eyeDX, eyeY + r * 0.05, r * 0.14, Math.PI * 1.1, -0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + eyeDX, eyeY + r * 0.05, r * 0.14, Math.PI * 1.1, -0.1);
+    ctx.stroke();
+
+    // Open laughing mouth with teeth & tongue
+    const mouthY = y + r * 0.24;
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.arc(x, mouthY, r * 0.27, 0.04, Math.PI - 0.04);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - r * 0.19, mouthY + r * 0.01, r * 0.38, r * 0.075);
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(x, mouthY + r * 0.18, r * 0.12, r * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
     return;
   }
 
-  if (expression === 'sleepy') {
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(1.6, r * 0.1);
+  if (expr === 'sleepy') {
+    ctx.lineWidth = Math.max(1.5, r * 0.095);
     ctx.beginPath();
     ctx.arc(x - eyeDX, eyeY, r * 0.13, 0.15, Math.PI - 0.15);
     ctx.stroke();
@@ -772,103 +782,193 @@ function drawFace(
     ctx.arc(x + eyeDX, eyeY, r * 0.13, 0.15, Math.PI - 0.15);
     ctx.stroke();
 
-    const mouthY = y + r * 0.28;
+    const mouthY = y + r * 0.32;
+    ctx.fillStyle = '#991B1B';
     ctx.beginPath();
-    ctx.arc(x, mouthY, r * 0.1, 0, Math.PI * 2);
+    ctx.ellipse(x, mouthY, r * 0.1, r * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Floating Zzz
     const zOffset = (phase * 0.35) % 1;
     ctx.font = `700 ${Math.max(10, Math.round(r * 0.42))}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText('Z', x + r * 0.55, y - r * (0.75 + zOffset * 0.45));
+    ctx.fillText('Z', x + r * 0.65, y - r * (0.78 + zOffset * 0.45));
     return;
   }
 
-  if (expression === 'scared') {
-    // Wide scared eyes
+  // Detailed Eyebrows for every open-eye emotion
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = Math.max(1.5, r * 0.085);
+  if (expr === 'angry') {
+    ctx.beginPath();
+    ctx.moveTo(x - eyeDX - r * 0.17, eyeY - r * 0.34);
+    ctx.lineTo(x - eyeDX + r * 0.15, eyeY - r * 0.18);
+    ctx.moveTo(x + eyeDX + r * 0.17, eyeY - r * 0.34);
+    ctx.lineTo(x + eyeDX - r * 0.15, eyeY - r * 0.18);
+    ctx.stroke();
+  } else if (expr === 'sad') {
+    ctx.beginPath();
+    ctx.moveTo(x - eyeDX - r * 0.16, eyeY - r * 0.2);
+    ctx.lineTo(x - eyeDX + r * 0.14, eyeY - r * 0.31);
+    ctx.moveTo(x + eyeDX + r * 0.16, eyeY - r * 0.2);
+    ctx.lineTo(x + eyeDX - r * 0.14, eyeY - r * 0.31);
+    ctx.stroke();
+  } else if (expr === 'surprised' || expr === 'scared') {
+    ctx.beginPath();
+    ctx.arc(x - eyeDX, eyeY - r * 0.24, r * 0.17, Math.PI * 1.15, -0.15);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + eyeDX, eyeY - r * 0.24, r * 0.17, Math.PI * 1.15, -0.15);
+    ctx.stroke();
+  } else if (expr === 'focused') {
+    ctx.beginPath();
+    ctx.moveTo(x - eyeDX - r * 0.15, eyeY - r * 0.26);
+    ctx.lineTo(x - eyeDX + r * 0.15, eyeY - r * 0.23);
+    ctx.moveTo(x + eyeDX - r * 0.15, eyeY - r * 0.25);
+    ctx.lineTo(x + eyeDX + r * 0.15, eyeY - r * 0.3);
+    ctx.stroke();
+  } else {
+    // Natural expressive arch for happy / excited / cool
+    ctx.beginPath();
+    ctx.arc(x - eyeDX, eyeY - r * 0.19, r * 0.16, Math.PI * 1.2, -0.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + eyeDX, eyeY - r * 0.19, r * 0.16, Math.PI * 1.2, -0.2);
+    ctx.stroke();
+  }
+
+  // Expressive Eyes (White Sclera + Iris + Pupil + Specular Catchlight)
+  if (expr === 'scared' || expr === 'surprised') {
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.arc(x - eyeDX, eyeY, r * 0.18, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX, eyeY, r * 0.18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.arc(x - eyeDX, eyeY, r * 0.07, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX, eyeY, r * 0.07, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sweat drop
-    ctx.fillStyle = '#38BDF8';
-    ctx.beginPath();
-    ctx.arc(x + r * 0.55, eyeY - r * 0.22, r * 0.09, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, r * 0.075);
+    for (const sx of [x - eyeDX, x + eyeDX]) {
+      ctx.beginPath();
+      ctx.ellipse(sx, eyeY, r * 0.17, r * 0.19, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(sx + r * 0.02, eyeY, r * 0.065, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(sx, eyeY - r * 0.03, r * 0.028, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (expr === 'scared') {
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(x + r * 0.62, eyeY - r * 0.24, r * 0.085, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (blink) {
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = Math.max(1.5, r * 0.09);
     ctx.beginPath();
     ctx.moveTo(x - eyeDX - r * 0.14, eyeY);
-    ctx.lineTo(x - eyeDX + r * 0.14, eyeY);
+    ctx.quadraticCurveTo(x - eyeDX, eyeY + r * 0.05, x - eyeDX + r * 0.14, eyeY);
     ctx.moveTo(x + eyeDX - r * 0.14, eyeY);
-    ctx.lineTo(x + eyeDX + r * 0.14, eyeY);
+    ctx.quadraticCurveTo(x + eyeDX, eyeY + r * 0.05, x + eyeDX + r * 0.14, eyeY);
     ctx.stroke();
   } else {
+    const eyeH = expr === 'cool' ? r * 0.1 : r * 0.145;
+    for (const sx of [x - eyeDX, x + eyeDX]) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = Math.max(1.1, r * 0.065);
+      ctx.beginPath();
+      ctx.ellipse(sx, eyeY, r * 0.15, eyeH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iris / Pupil (slightly offset forward in direction character faces)
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(sx + r * 0.025, eyeY, r * 0.082, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glossy catchlight
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(sx - r * 0.01, eyeY - r * 0.035, r * 0.034, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (expr === 'sad') {
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(x + eyeDX + r * 0.12, eyeY + r * 0.17, r * 0.075, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Expressive Mouth + Emotion-Aware Lip Sync
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = Math.max(1.4, r * 0.085);
+  const mouthY = y + r * 0.31;
+
+  if (isSpeaking) {
+    const jawOpen = 0.25 + Math.abs(Math.sin((speechClock ?? phase) * 14)) * 0.75;
+    const mouthW = r * (0.16 + 0.09 * jawOpen);
+    const mouthH = r * (0.055 + 0.13 * jawOpen);
+    ctx.fillStyle = '#991B1B';
     ctx.beginPath();
-    ctx.arc(x - eyeDX, eyeY, r * 0.13, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX, eyeY, r * 0.13, 0, Math.PI * 2);
+    ctx.ellipse(x, mouthY + r * 0.02, mouthW, mouthH, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+    if (jawOpen > 0.45) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(x - mouthW * 0.65, mouthY - mouthH * 0.55, mouthW * 1.3, mouthH * 0.35);
+    }
+    return;
+  }
+
+  if (expr === 'surprised' || expr === 'scared') {
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.ellipse(x, mouthY + r * 0.04, r * 0.12, r * 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (expr === 'angry') {
+    // Clenched grimace / tense shouting mouth
+    ctx.fillStyle = '#FFFFFF';
+    drawRoundedRect(ctx, x - r * 0.2, mouthY - r * 0.05, r * 0.4, r * 0.15, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.18, mouthY + r * 0.025);
+    ctx.lineTo(x + r * 0.18, mouthY + r * 0.025);
+    ctx.stroke();
+  } else if (expr === 'sad') {
+    ctx.beginPath();
+    ctx.arc(x, mouthY + r * 0.16, r * 0.2, Math.PI + 0.35, -0.35);
+    ctx.stroke();
+  } else if (expr === 'focused' || expr === 'cool') {
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.15, mouthY + r * 0.02);
+    ctx.quadraticCurveTo(x + r * 0.03, mouthY + r * 0.07, x + r * 0.2, mouthY - r * 0.05);
+    ctx.stroke();
+  } else if (expr === 'excited') {
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.arc(x, mouthY - r * 0.04, r * 0.25, 0.08, Math.PI - 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - r * 0.17, mouthY - r * 0.03, r * 0.34, r * 0.07);
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(x, mouthY + r * 0.13, r * 0.1, r * 0.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Warm D-smile with upper teeth so happy reads expressively instead of a flat line
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(x - eyeDX - r * 0.04, eyeY - r * 0.04, r * 0.045, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX - r * 0.04, eyeY - r * 0.04, r * 0.045, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (expression === 'angry') {
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(1.8, r * 0.1);
-    ctx.beginPath();
-    ctx.moveTo(x - eyeDX - r * 0.15, eyeY - r * 0.28);
-    ctx.lineTo(x - eyeDX + r * 0.14, eyeY - r * 0.14);
-    ctx.moveTo(x + eyeDX + r * 0.15, eyeY - r * 0.28);
-    ctx.lineTo(x + eyeDX - r * 0.14, eyeY - r * 0.14);
-    ctx.stroke();
-  } else if (expression === 'sad') {
-    ctx.strokeStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.moveTo(x - eyeDX - r * 0.14, eyeY - r * 0.16);
-    ctx.lineTo(x - eyeDX + r * 0.12, eyeY - r * 0.26);
-    ctx.moveTo(x + eyeDX + r * 0.14, eyeY - r * 0.16);
-    ctx.lineTo(x + eyeDX - r * 0.12, eyeY - r * 0.26);
-    ctx.stroke();
-    ctx.fillStyle = '#38BDF8';
-    ctx.beginPath();
-    ctx.arc(x + eyeDX + r * 0.12, eyeY + r * 0.16, r * 0.08, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Mouth
-  ctx.strokeStyle = '#0F172A';
-  const mouthY = y + r * 0.25;
-  ctx.beginPath();
-  if (expression === 'surprised' || expression === 'scared') {
-    ctx.arc(x, mouthY + r * 0.05, r * 0.14, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (expression === 'sad' || expression === 'angry') {
-    ctx.arc(x, mouthY + r * 0.16, r * 0.2, Math.PI + 0.3, -0.3);
-    ctx.stroke();
-  } else if (expression === 'focused') {
-    ctx.moveTo(x - r * 0.16, mouthY);
-    ctx.lineTo(x + r * 0.18, mouthY - r * 0.04);
-    ctx.stroke();
-  } else if (expression === 'excited') {
-    ctx.arc(x, mouthY - r * 0.04, r * 0.24, 0.1, Math.PI - 0.1);
+    ctx.arc(x, mouthY - r * 0.03, r * 0.22, 0.08, Math.PI - 0.08);
     ctx.closePath();
-    ctx.fillStyle = '#EF4444';
     ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.arc(x, mouthY - r * 0.04, r * 0.22, 0.2, Math.PI - 0.2);
     ctx.stroke();
   }
 }
@@ -1005,6 +1105,37 @@ function drawHeldItem(
       ctx.stroke();
       break;
     }
+    case 'medical_kit': {
+      // Crisp white diagnostic home-collection kit with teal clasp strip and red medical cross
+      ctx.strokeStyle = '#0F766E';
+      ctx.lineWidth = Math.max(2, radius * 0.055);
+      ctx.beginPath();
+      ctx.arc(0, -radius * 0.06, radius * 0.13, Math.PI, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = Math.max(1.4, radius * 0.04);
+      ctx.fillStyle = '#FFFFFF';
+      drawRoundedRect(ctx, -radius * 0.3, -radius * 0.04, radius * 0.6, radius * 0.44, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Teal top trim band
+      ctx.fillStyle = '#0D9488';
+      drawRoundedRect(ctx, -radius * 0.29, -radius * 0.03, radius * 0.58, radius * 0.1, 3);
+      ctx.fill();
+
+      // Latches
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(-radius * 0.18, radius * 0.05, radius * 0.08, radius * 0.05);
+      ctx.fillRect(radius * 0.1, radius * 0.05, radius * 0.08, radius * 0.05);
+
+      // Red medical cross emblem
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(-radius * 0.045, radius * 0.12, radius * 0.09, radius * 0.22);
+      ctx.fillRect(-radius * 0.11, radius * 0.185, radius * 0.22, radius * 0.09);
+      break;
+    }
     case 'money': {
       ctx.fillStyle = '#22C55E';
       drawRoundedRect(ctx, -radius * 0.24, -radius * 0.22, radius * 0.48, radius * 0.26, 2);
@@ -1046,45 +1177,6 @@ function drawHeldItem(
       ctx.beginPath();
       ctx.arc(0, -radius * 0.06, radius * 0.1, 0, Math.PI * 2);
       ctx.fill();
-      break;
-    }
-    case 'stick': {
-      ctx.rotate(-0.34);
-      ctx.strokeStyle = '#78350F';
-      ctx.lineWidth = Math.max(3.5, radius * 0.12);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, radius * 0.12);
-      ctx.lineTo(radius * 0.2, -radius * 1.18);
-      ctx.stroke();
-      ctx.strokeStyle = '#D6A56B';
-      ctx.lineWidth = Math.max(1, radius * 0.025);
-      ctx.beginPath();
-      ctx.moveTo(radius * 0.04, -radius * 0.12);
-      ctx.lineTo(radius * 0.22, -radius * 1.12);
-      ctx.stroke();
-      break;
-    }
-    case 'slingshot': {
-      ctx.rotate(-0.22);
-      ctx.strokeStyle = '#92400E';
-      ctx.lineWidth = Math.max(3, radius * 0.1);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, radius * 0.12);
-      ctx.lineTo(0, -radius * 0.22);
-      ctx.lineTo(-radius * 0.2, -radius * 0.62);
-      ctx.moveTo(0, -radius * 0.22);
-      ctx.lineTo(radius * 0.2, -radius * 0.62);
-      ctx.stroke();
-      ctx.strokeStyle = '#DC2626';
-      ctx.lineWidth = Math.max(1.8, radius * 0.045);
-      ctx.beginPath();
-      ctx.moveTo(-radius * 0.2, -radius * 0.62);
-      ctx.lineTo(-radius * 0.1, -radius * 0.42);
-      ctx.lineTo(radius * 0.1, -radius * 0.42);
-      ctx.lineTo(radius * 0.2, -radius * 0.62);
-      ctx.stroke();
       break;
     }
     case 'wand': {
@@ -1312,129 +1404,332 @@ function drawLayerGraphic(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const isMovingLimbs = ['walk', 'run', 'jump'].includes(state.actionType);
-  const swing = isMovingLimbs
-    ? Math.sin(state.actionPhase * (state.actionType === 'run' ? 2.2 : 1.4)) * 0.65
-    : 0.12;
-  const waveArm =
-    state.actionType === 'wave' ? -2.2 + Math.sin(state.actionPhase * 2) * 0.55 : -swing;
+  const isWalking = state.actionType === 'walk';
+  const isRunning = state.actionType === 'run';
+  const isJumping = state.actionType === 'jump';
+  const isBouncing = state.actionType === 'bounce';
+  const isWaving = state.actionType === 'wave';
+  const isMovingLimbs = isWalking || isRunning || isJumping;
+  const gaitFreq = isRunning ? 2.2 : isWalking ? 1.45 : isJumping ? 1.2 : 1.1;
+  const strideAngle = isMovingLimbs
+    ? Math.sin(state.actionPhase * gaitFreq) * (isRunning ? 0.78 : isJumping ? 0.52 : 0.56)
+    : isBouncing
+      ? Math.sin(state.actionPhase * 1.4) * 0.14
+      : 0;
+  const legLiftA = isMovingLimbs ? Math.max(0, Math.sin(state.actionPhase * gaitFreq)) : 0;
+  const legLiftB = isMovingLimbs ? Math.max(0, -Math.sin(state.actionPhase * gaitFreq)) : 0;
+  const torsoBob = isMovingLimbs
+    ? -Math.abs(Math.sin(state.actionPhase * gaitFreq)) * radius * (isRunning ? 0.09 : 0.05)
+    : isBouncing
+      ? Math.sin(state.actionPhase * 2.8) * radius * 0.04
+      : Math.sin(state.actionPhase * 0.9) * radius * 0.018;
 
   switch (layer.kind) {
     case 'character_human': {
       const isGentleman = p.style === 'gentleman' || p.style === 'wealthy' || p.style === 'suit';
+      const isGirlStyle = p.style === 'girl' || p.style === 'queen' || p.style === 'angel';
       const skin = p.skinColor || '#FDBA74';
       const outfit = p.primaryColor || (isGentleman ? '#1E293B' : '#3B82F6');
       const pants = p.secondaryColor || '#0F172A';
       const hair = p.hairColor || '#1E1B4B';
       const isSitting = p.pose === 'sitting';
       const isSleeping = p.pose === 'sleeping';
+      const isCrying = p.expression === 'crying';
 
       if (isSleeping) {
         ctx.save();
         ctx.rotate(-Math.PI / 2);
       }
 
-      // Optional cape
+      const drawArticulatedLeg = (
+        hipX: number,
+        hipY: number,
+        angleFromDown: number,
+        lift: number,
+        isBackLeg: boolean
+      ) => {
+        const thighLen = radius * 0.34;
+        const shinLen = radius * 0.32;
+        const forwardBend = angleFromDown > 0 ? angleFromDown * 0.35 : Math.abs(angleFromDown) * 0.72 + lift * 0.45;
+        const kneeX = hipX + Math.sin(angleFromDown) * thighLen;
+        const kneeY = hipY + Math.cos(angleFromDown) * thighLen - lift * radius * 0.06;
+        const shinAngle = angleFromDown - forwardBend;
+        const ankleX = kneeX + Math.sin(shinAngle) * shinLen;
+        const ankleY = kneeY + Math.cos(shinAngle) * shinLen - lift * radius * 0.05;
+
+        ctx.strokeStyle = isBackLeg ? '#020617' : pants;
+        ctx.lineWidth = radius * 0.18;
+        ctx.beginPath();
+        ctx.moveTo(hipX, hipY);
+        ctx.lineTo(kneeX, kneeY);
+        ctx.lineTo(ankleX, ankleY);
+        ctx.stroke();
+
+        // Cartoon shoe
+        ctx.fillStyle = isGentleman ? '#1E293B' : '#0F172A';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = Math.max(1.2, lineW * 0.7);
+        ctx.beginPath();
+        ctx.ellipse(ankleX + radius * 0.06, ankleY + radius * 0.03, radius * 0.125, radius * 0.065, shinAngle * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      };
+
+      const drawArticulatedArm = (
+        shX: number,
+        shY: number,
+        upperAngleFromDown: number,
+        elbowBend: number,
+        color: string
+      ) => {
+        const upperLen = radius * 0.26;
+        const lowerLen = radius * 0.24;
+        const elX = shX + Math.sin(upperAngleFromDown) * upperLen;
+        const elY = shY + Math.cos(upperAngleFromDown) * upperLen;
+        const foreAngle = upperAngleFromDown + elbowBend;
+        const hX = elX + Math.sin(foreAngle) * lowerLen;
+        const hY = elY + Math.cos(foreAngle) * lowerLen;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = radius * 0.15;
+        ctx.beginPath();
+        ctx.moveTo(shX, shY);
+        ctx.lineTo(elX, elY);
+        ctx.lineTo(hX, hY);
+        ctx.stroke();
+
+        // Hand
+        ctx.fillStyle = skin;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = Math.max(1.2, lineW * 0.65);
+        ctx.beginPath();
+        ctx.arc(hX, hY, radius * 0.075, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      };
+
+      // Optional cape (fluttering dynamically with movement)
       if (p.accessory === 'cape') {
-        const capeSway = Math.sin(state.actionPhase * 1.5) * radius * 0.12;
+        const capeFlutter = Math.sin(state.actionPhase * (isRunning ? 3.2 : 1.8)) * radius * (isMovingLimbs ? 0.16 : 0.08);
+        const capeSpread = isMovingLimbs ? radius * 0.18 : 0;
         ctx.fillStyle = p.accentColor || '#EF4444';
         ctx.strokeStyle = outline;
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.25, -radius * 0.15);
-        ctx.quadraticCurveTo(-radius * 0.85, radius * 0.2 + capeSway, -radius * 0.72, radius * 0.72);
-        ctx.lineTo(-radius * 0.1, radius * 0.52);
+        ctx.moveTo(-radius * 0.26, -radius * 0.34 + torsoBob);
+        ctx.quadraticCurveTo(
+          -radius * 0.85 - capeSpread,
+          radius * 0.06 + capeFlutter,
+          -radius * 0.72 - capeSpread,
+          radius * 0.62 + capeFlutter * 0.5
+        );
+        ctx.lineTo(-radius * 0.12, radius * 0.44 + torsoBob);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
 
-      // Legs (standing/walking vs sitting)
-      ctx.strokeStyle = pants;
-      ctx.lineWidth = radius * 0.22;
-      ctx.beginPath();
+      // Legs (full-length 2-jointed walking/running/jumping/bouncing vs sitting)
       if (isSitting) {
-        ctx.moveTo(-radius * 0.04, radius * 0.34);
-        ctx.lineTo(radius * 0.44, radius * 0.34);
-        ctx.lineTo(radius * 0.44, radius * 0.82);
+        ctx.strokeStyle = pants;
+        ctx.lineWidth = radius * 0.19;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.04, radius * 0.22);
+        ctx.lineTo(radius * 0.42, radius * 0.22);
+        ctx.lineTo(radius * 0.42, radius * 0.78);
+        ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.ellipse(radius * 0.48, radius * 0.8, radius * 0.12, radius * 0.065, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        ctx.moveTo(-radius * 0.16, radius * 0.35);
-        ctx.lineTo(-radius * 0.16 + Math.sin(swing) * radius * 0.35, radius * 0.85);
-        ctx.moveTo(radius * 0.16, radius * 0.35);
-        ctx.lineTo(radius * 0.16 - Math.sin(swing) * radius * 0.35, radius * 0.85);
+        drawArticulatedLeg(-radius * 0.11, radius * 0.2 + torsoBob * 0.4, -strideAngle, legLiftB, true);
+        drawArticulatedLeg(radius * 0.11, radius * 0.2 + torsoBob * 0.4, strideAngle, legLiftA, false);
       }
-      ctx.stroke();
 
-      // Back arm
-      ctx.strokeStyle = outfit;
-      ctx.lineWidth = radius * 0.19;
-      ctx.beginPath();
-      ctx.moveTo(-radius * 0.28, -radius * 0.05);
-      ctx.lineTo(
-        isSitting ? radius * 0.12 : -radius * 0.28 - Math.sin(swing) * radius * 0.36,
-        radius * 0.3
-      );
-      ctx.stroke();
+      // Back arm anchored at wider human shoulders
+      const shY = -radius * 0.28 + torsoBob;
+      const backArmAngle = isSitting
+        ? 0.45
+        : isJumping
+          ? 2.35
+          : isCrying && !p.heldItem
+            ? 1.15
+            : isBouncing
+              ? -0.35 + Math.sin(state.actionPhase * 2.2) * 0.35
+              : -strideAngle * 0.9;
+      const backElbow = isSitting ? 0.5 : isCrying && !p.heldItem ? 1.55 : isMovingLimbs ? 0.45 : 0.22;
+      drawArticulatedArm(-radius * 0.3, shY, backArmAngle, backElbow, outfit);
 
-      // Torso
+      // Full sculpted human torso with shoulders, waist belt, collar & outfit details
+      const sobPitch = isCrying ? Math.sin(state.actionPhase * 2.4) * 0.04 : 0;
+      ctx.save();
+      ctx.translate(0, torsoBob);
+      ctx.rotate(sobPitch);
+
       ctx.fillStyle = outfit;
       ctx.strokeStyle = outline;
       ctx.lineWidth = lineW;
-      drawRoundedRect(ctx, -radius * 0.32, -radius * 0.15, radius * 0.64, radius * 0.56, radius * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.34, -radius * 0.32);
+      ctx.quadraticCurveTo(0, -radius * 0.39, radius * 0.34, -radius * 0.32);
+      ctx.lineTo(radius * 0.28, radius * 0.22);
+      ctx.quadraticCurveTo(0, radius * 0.26, -radius * 0.28, radius * 0.22);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Suit shirt + tie for gentleman/wealthy style
+      // Waist / belt band connecting shirt to pants cleanly
+      ctx.fillStyle = pants;
+      ctx.fillRect(-radius * 0.27, radius * 0.14, radius * 0.54, radius * 0.11);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(-radius * 0.06, radius * 0.145, radius * 0.12, radius * 0.08);
+
+      // Outfit collar / shirt details
       if (isGentleman) {
         ctx.fillStyle = '#F8FAFC';
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.12, -radius * 0.15);
-        ctx.lineTo(radius * 0.12, -radius * 0.15);
-        ctx.lineTo(0, radius * 0.16);
+        ctx.moveTo(-radius * 0.13, -radius * 0.35);
+        ctx.lineTo(radius * 0.13, -radius * 0.35);
+        ctx.lineTo(0, -radius * 0.04);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = p.accentColor || '#EF4444';
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.04, -radius * 0.12);
-        ctx.lineTo(radius * 0.04, -radius * 0.12);
-        ctx.lineTo(radius * 0.05, radius * 0.18);
-        ctx.lineTo(0, radius * 0.24);
-        ctx.lineTo(-radius * 0.05, radius * 0.18);
+        ctx.moveTo(-radius * 0.04, -radius * 0.32);
+        ctx.lineTo(radius * 0.04, -radius * 0.32);
+        ctx.lineTo(radius * 0.048, -radius * 0.02);
+        ctx.lineTo(0, radius * 0.05);
+        ctx.lineTo(-radius * 0.048, -radius * 0.02);
         ctx.closePath();
         ctx.fill();
+      } else if (p.style === 'doctor') {
+        // White lab coat lapels + medical pocket & stethoscope
+        ctx.fillStyle = '#0EA5E9';
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.11, -radius * 0.35);
+        ctx.lineTo(radius * 0.11, -radius * 0.35);
+        ctx.lineTo(0, -radius * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = Math.max(1.2, lineW * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.08);
+        ctx.lineTo(0, radius * 0.14);
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = Math.max(2, radius * 0.05);
+        ctx.beginPath();
+        ctx.arc(0, -radius * 0.28, radius * 0.18, 0.2, Math.PI - 0.2);
+        ctx.stroke();
+        ctx.fillStyle = '#94A3B8';
+        ctx.beginPath();
+        ctx.arc(0, -radius * 0.06, radius * 0.055, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Crisp V/crew collar + chest pocket
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+        ctx.beginPath();
+        ctx.arc(0, -radius * 0.34, radius * 0.12, 0, Math.PI);
+        ctx.fill();
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = Math.max(1, lineW * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.08, -radius * 0.15);
+        ctx.lineTo(radius * 0.2, -radius * 0.15);
+        ctx.lineTo(radius * 0.2, -radius * 0.03);
+        ctx.lineTo(radius * 0.08, -radius * 0.03);
+        ctx.closePath();
+        ctx.stroke();
       }
+      ctx.restore();
 
-      // Front arm (reaching/collecting or holding umbrella/item)
+      // Front arm (reaching/collecting, holding umbrella/item, waving, or swinging cleanly)
       const holdingUmbrella = p.accessory === 'umbrella';
       const hasHeldItem = Boolean(p.heldItem);
       const reachOffset =
-        hasHeldItem && (state.actionType === 'wave' || state.actionType === 'pulse')
-          ? Math.sin(state.actionPhase * 1.5) * radius * 0.1
+        hasHeldItem && (isWaving || state.actionType === 'pulse')
+          ? Math.sin(state.actionPhase * 1.6) * radius * 0.08
           : 0;
-      const handX = radius * 0.5 + reachOffset;
-      const handY = -radius * 0.14;
-      ctx.strokeStyle = outfit;
-      ctx.lineWidth = radius * 0.19;
-      ctx.beginPath();
-      ctx.moveTo(radius * 0.28, -radius * 0.05);
+      const handX = radius * 0.54 + reachOffset;
+      const handY = -radius * 0.24 + torsoBob;
       if (holdingUmbrella || hasHeldItem) {
+        const shX = radius * 0.3;
+        const elX = (shX + handX) * 0.5 + radius * 0.04;
+        const elY = (shY + handY) * 0.5 + radius * 0.14;
+        ctx.strokeStyle = outfit;
+        ctx.lineWidth = radius * 0.15;
+        ctx.beginPath();
+        ctx.moveTo(shX, shY);
+        ctx.lineTo(elX, elY);
         ctx.lineTo(handX, handY);
+        ctx.stroke();
+
+        ctx.fillStyle = skin;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = Math.max(1.2, lineW * 0.65);
+        ctx.beginPath();
+        ctx.arc(handX, handY, radius * 0.075, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else if (isSitting) {
-        ctx.lineTo(radius * 0.45, radius * 0.18);
+        drawArticulatedArm(radius * 0.3, shY + radius * 0.02, 0.4, 0.85, outfit);
+      } else if (isWaving) {
+        const waveUpper = 1.9 + Math.sin(state.actionPhase * 2.4) * 0.25;
+        const waveFore = 0.6 + Math.sin(state.actionPhase * 4.8) * 0.42;
+        drawArticulatedArm(radius * 0.3, shY, waveUpper, waveFore, outfit);
+      } else if (isJumping) {
+        drawArticulatedArm(radius * 0.3, shY, 2.45, 0.25, outfit);
+      } else if (isCrying) {
+        const wipe = Math.sin(state.actionPhase * 2.8) * 0.2;
+        drawArticulatedArm(radius * 0.3, shY, 1.0 + wipe, 1.45, outfit);
       } else {
-        ctx.lineTo(
-          radius * 0.28 + Math.cos(waveArm) * radius * 0.4,
-          -radius * 0.05 + Math.sin(waveArm) * radius * 0.4 + radius * 0.28
-        );
+        const frontArmAngle = isBouncing
+          ? 0.45 - Math.sin(state.actionPhase * 2.2) * 0.35
+          : strideAngle * 0.9;
+        drawArticulatedArm(radius * 0.3, shY, frontArmAngle, isMovingLimbs ? 0.45 : 0.22, outfit);
       }
+
+      // Neck connecting torso & head (keeps head from floating like a detached emoji)
+      ctx.fillStyle = skin;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineW * 0.75;
+      drawRoundedRect(ctx, -radius * 0.085, -radius * 0.48 + torsoBob, radius * 0.17, radius * 0.16, 3);
+      ctx.fill();
       ctx.stroke();
 
-      // Head
+      // Head (human oval proportions with ears + hair + expressive face)
+      const headY = -radius * 0.68;
+      const headRx = radius * 0.245;
+      const headRy = radius * 0.275;
+      const headBobY = torsoBob * 1.1 + (isCrying ? Math.sin(state.actionPhase * 2.4) * radius * 0.03 : 0);
+      ctx.save();
+      ctx.translate(0, headBobY);
+
+      // Side ears
+      ctx.fillStyle = skin;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineW * 0.75;
+      ctx.beginPath();
+      ctx.ellipse(-headRx * 0.96, headY + radius * 0.02, radius * 0.055, radius * 0.08, 0, 0, Math.PI * 2);
+      ctx.ellipse(headRx * 0.96, headY + radius * 0.02, radius * 0.055, radius * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Optional long hair behind head for girls
+      if (isGirlStyle && p.style !== 'angel') {
+        ctx.fillStyle = hair;
+        drawRoundedRect(ctx, -headRx * 1.1, headY - headRy * 0.4, headRx * 2.2, headRy * 1.75, 10);
+        ctx.fill();
+      }
+
+      // Face oval
       ctx.fillStyle = skin;
       ctx.strokeStyle = outline;
       ctx.lineWidth = lineW;
       ctx.beginPath();
-      ctx.arc(0, -radius * 0.5, radius * 0.36, 0, Math.PI * 2);
+      ctx.ellipse(0, headY, headRx, headRy, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -1443,14 +1738,14 @@ function drawLayerGraphic(
         ctx.strokeStyle = '#E2E8F0';
         ctx.lineWidth = lineW * 1.4;
         ctx.beginPath();
-        ctx.arc(0, -radius * 0.5, radius * 0.44, 0, Math.PI * 2);
+        ctx.arc(0, headY, headRy * 1.24, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         ctx.fillStyle = p.style === 'old_man' || p.style === 'santa' ? '#F8FAFC' : hair;
         ctx.beginPath();
-        ctx.arc(0, -radius * 0.57, radius * 0.36, Math.PI, Math.PI * 2);
-        ctx.lineTo(radius * 0.36, -radius * 0.48);
-        ctx.quadraticCurveTo(0, -radius * 0.72, -radius * 0.36, -radius * 0.48);
+        ctx.ellipse(0, headY - headRy * 0.46, headRx * 1.03, headRy * 0.62, 0, Math.PI, Math.PI * 2);
+        ctx.lineTo(headRx * 1.02, headY - headRy * 0.12);
+        ctx.quadraticCurveTo(0, headY - headRy * 0.72, -headRx * 1.02, headY - headRy * 0.12);
         ctx.closePath();
         ctx.fill();
 
@@ -1458,25 +1753,25 @@ function drawLayerGraphic(
           ctx.fillStyle = '#0F172A';
           ctx.strokeStyle = outline;
           ctx.lineWidth = lineW * 0.8;
-          drawRoundedRect(ctx, -radius * 0.46, -radius * 0.84, radius * 0.92, radius * 0.11, 3);
+          drawRoundedRect(ctx, -radius * 0.34, headY - headRy * 1.05, radius * 0.68, radius * 0.09, 3);
           ctx.fill();
           ctx.stroke();
-          drawRoundedRect(ctx, -radius * 0.28, -radius * 1.18, radius * 0.56, radius * 0.36, 4);
+          drawRoundedRect(ctx, -radius * 0.21, headY - headRy * 1.9, radius * 0.42, radius * 0.27, 4);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = p.accentColor || '#FACC15';
-          ctx.fillRect(-radius * 0.28, -radius * 0.91, radius * 0.56, radius * 0.06);
+          ctx.fillRect(-radius * 0.21, headY - headRy * 1.25, radius * 0.42, radius * 0.05);
         } else if (p.style === 'king' || p.style === 'queen') {
           ctx.fillStyle = '#FACC15';
           ctx.strokeStyle = outline;
           ctx.beginPath();
-          ctx.moveTo(-radius * 0.28, -radius * 0.8);
-          ctx.lineTo(-radius * 0.32, -radius * 1.12);
-          ctx.lineTo(-radius * 0.12, -radius * 0.95);
-          ctx.lineTo(0, -radius * 1.18);
-          ctx.lineTo(radius * 0.12, -radius * 0.95);
-          ctx.lineTo(radius * 0.32, -radius * 1.12);
-          ctx.lineTo(radius * 0.28, -radius * 0.8);
+          ctx.moveTo(-radius * 0.22, headY - headRy * 0.85);
+          ctx.lineTo(-radius * 0.25, headY - headRy * 1.65);
+          ctx.lineTo(-radius * 0.09, headY - headRy * 1.2);
+          ctx.lineTo(0, headY - headRy * 1.8);
+          ctx.lineTo(radius * 0.09, headY - headRy * 1.2);
+          ctx.lineTo(radius * 0.25, headY - headRy * 1.65);
+          ctx.lineTo(radius * 0.22, headY - headRy * 0.85);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -1484,43 +1779,43 @@ function drawLayerGraphic(
           ctx.fillStyle = '#4C1D95';
           ctx.strokeStyle = outline;
           ctx.beginPath();
-          ctx.moveTo(-radius * 0.48, -radius * 0.78);
-          ctx.lineTo(0, -radius * 1.38);
-          ctx.lineTo(radius * 0.48, -radius * 0.78);
+          ctx.moveTo(-radius * 0.36, headY - headRy * 0.8);
+          ctx.lineTo(0, headY - headRy * 2.25);
+          ctx.lineTo(radius * 0.36, headY - headRy * 0.8);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
         } else if (p.style === 'police') {
           ctx.fillStyle = '#1E3A8A';
           ctx.strokeStyle = outline;
-          drawRoundedRect(ctx, -radius * 0.34, -radius * 0.95, radius * 0.68, radius * 0.22, 4);
+          drawRoundedRect(ctx, -radius * 0.26, headY - headRy * 1.35, radius * 0.52, radius * 0.18, 4);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#FACC15';
           ctx.beginPath();
-          ctx.arc(0, -radius * 0.84, radius * 0.07, 0, Math.PI * 2);
+          ctx.arc(0, headY - headRy * 1.05, radius * 0.055, 0, Math.PI * 2);
           ctx.fill();
         } else if (p.style === 'chef') {
           ctx.fillStyle = '#FFFFFF';
           ctx.strokeStyle = outline;
-          drawRoundedRect(ctx, -radius * 0.32, -radius * 1.08, radius * 0.64, radius * 0.32, 8);
+          drawRoundedRect(ctx, -radius * 0.24, headY - headRy * 1.65, radius * 0.48, radius * 0.25, 7);
           ctx.fill();
           ctx.stroke();
         } else if (p.style === 'farmer') {
           ctx.fillStyle = '#FACC15';
           ctx.strokeStyle = outline;
-          drawRoundedRect(ctx, -radius * 0.56, -radius * 0.84, radius * 1.12, radius * 0.12, 4);
+          drawRoundedRect(ctx, -radius * 0.42, headY - headRy * 1.02, radius * 0.84, radius * 0.09, 4);
           ctx.fill();
           ctx.stroke();
-          drawRoundedRect(ctx, -radius * 0.26, -radius * 1.06, radius * 0.52, radius * 0.24, 4);
+          drawRoundedRect(ctx, -radius * 0.2, headY - headRy * 1.55, radius * 0.4, radius * 0.18, 4);
           ctx.fill();
           ctx.stroke();
         } else if (p.style === 'pirate') {
           ctx.fillStyle = '#0F172A';
           ctx.strokeStyle = outline;
           ctx.beginPath();
-          ctx.moveTo(-radius * 0.5, -radius * 0.76);
-          ctx.quadraticCurveTo(0, -radius * 1.25, radius * 0.5, -radius * 0.76);
+          ctx.moveTo(-radius * 0.38, headY - headRy * 0.8);
+          ctx.quadraticCurveTo(0, headY - headRy * 1.95, radius * 0.38, headY - headRy * 0.8);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -1528,22 +1823,22 @@ function drawLayerGraphic(
           ctx.fillStyle = '#EF4444';
           ctx.strokeStyle = outline;
           ctx.beginPath();
-          ctx.moveTo(-radius * 0.36, -radius * 0.78);
-          ctx.lineTo(0, -radius * 1.25);
-          ctx.lineTo(radius * 0.36, -radius * 0.78);
+          ctx.moveTo(-radius * 0.28, headY - headRy * 0.82);
+          ctx.lineTo(0, headY - headRy * 1.95);
+          ctx.lineTo(radius * 0.28, headY - headRy * 0.82);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.arc(0, -radius * 1.25, radius * 0.1, 0, Math.PI * 2);
+          ctx.arc(0, headY - headRy * 1.95, radius * 0.08, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         } else if (p.style === 'angel') {
           ctx.strokeStyle = '#FACC15';
-          ctx.lineWidth = Math.max(2.5, radius * 0.08);
+          ctx.lineWidth = Math.max(2.5, radius * 0.07);
           ctx.beginPath();
-          ctx.ellipse(0, -radius * 1.04, radius * 0.28, radius * 0.09, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, headY - headRy * 1.45, radius * 0.22, radius * 0.07, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -1551,57 +1846,56 @@ function drawLayerGraphic(
       if (p.headAccessory === 'turban') {
         ctx.fillStyle = p.accentColor || '#F97316';
         ctx.strokeStyle = outline;
-        drawRoundedRect(ctx, -radius * 0.38, -radius * 0.96, radius * 0.76, radius * 0.3, 8);
+        drawRoundedRect(ctx, -radius * 0.28, headY - headRy * 1.28, radius * 0.56, radius * 0.22, 7);
         ctx.fill();
         ctx.stroke();
       } else if (p.headAccessory === 'cap') {
         ctx.fillStyle = p.accentColor || '#EF4444';
         ctx.strokeStyle = outline;
         ctx.beginPath();
-        ctx.arc(0, -radius * 0.68, radius * 0.36, Math.PI, 0);
+        ctx.arc(0, headY - headRy * 0.45, headRx * 1.05, Math.PI, 0);
         ctx.fill();
         ctx.stroke();
-        ctx.fillRect(0, -radius * 0.72, radius * 0.48, radius * 0.09);
+        ctx.fillRect(0, headY - headRy * 0.55, radius * 0.36, radius * 0.07);
       }
 
-      if (p.style === 'doctor') {
-        // Stethoscope around neck
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = Math.max(2, radius * 0.06);
-        ctx.beginPath();
-        ctx.arc(0, -radius * 0.08, radius * 0.22, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-        ctx.fillStyle = '#94A3B8';
-        ctx.beginPath();
-        ctx.arc(0, radius * 0.16, radius * 0.07, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      drawFace(ctx, radius * 0.04, -radius * 0.48, radius * 0.34, p.expression, state.actionPhase);
+      drawFace(
+        ctx,
+        radius * 0.02,
+        headY + radius * 0.02,
+        radius * 0.265,
+        p.expression,
+        state.actionPhase,
+        state.isSpeaking,
+        state.speechClock
+      );
 
       if (p.headAccessory === 'glasses') {
         ctx.strokeStyle = '#0F172A';
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-        ctx.lineWidth = Math.max(1.5, radius * 0.05);
-        drawRoundedRect(ctx, -radius * 0.24, -radius * 0.6, radius * 0.2, radius * 0.14, 2);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.lineWidth = Math.max(1.4, radius * 0.045);
+        drawRoundedRect(ctx, -radius * 0.19, headY - radius * 0.08, radius * 0.16, radius * 0.11, 2);
         ctx.fill();
         ctx.stroke();
-        drawRoundedRect(ctx, radius * 0.04, -radius * 0.6, radius * 0.2, radius * 0.14, 2);
+        drawRoundedRect(ctx, radius * 0.03, headY - radius * 0.08, radius * 0.16, radius * 0.11, 2);
         ctx.fill();
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.04, -radius * 0.53);
-        ctx.lineTo(radius * 0.04, -radius * 0.53);
+        ctx.moveTo(-radius * 0.03, headY - radius * 0.03);
+        ctx.lineTo(radius * 0.03, headY - radius * 0.03);
         ctx.stroke();
       }
 
       if (p.headAccessory === 'mask') {
         ctx.fillStyle = '#38BDF8';
         ctx.strokeStyle = outline;
-        drawRoundedRect(ctx, -radius * 0.2, -radius * 0.42, radius * 0.42, radius * 0.22, 4);
+        drawRoundedRect(ctx, -radius * 0.15, headY + radius * 0.05, radius * 0.32, radius * 0.17, 4);
         ctx.fill();
         ctx.stroke();
       }
+
+      // Close headBobY transform cleanly BEFORE hand props / umbrella
+      ctx.restore();
 
       // Handheld item in front hand (e.g. blood test tube, syringe, phone, report, sword, etc.)
       if (p.heldItem) {
@@ -1610,9 +1904,9 @@ function drawLayerGraphic(
 
       // Umbrella accessory above character
       if (holdingUmbrella) {
-        const uHandX = radius * 0.48;
-        const uHandY = -radius * 0.18;
-        const topY = -radius * 1.48;
+        const uHandX = handX;
+        const uHandY = handY;
+        const topY = -radius * 1.56;
         const canopyW = radius * 1.05;
 
         // Pole
@@ -1647,29 +1941,30 @@ function drawLayerGraphic(
       // Cartoon arcing tear waterfall directly into nearby bucket/container
       if (p.accessory === 'tears_arc') {
         ctx.save();
+        const eyeOriginY = headY + headBobY;
         ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = Math.max(3.5, radius * 0.13);
+        ctx.lineWidth = Math.max(3.5, radius * 0.12);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(radius * 0.22, -radius * 0.48);
-        ctx.quadraticCurveTo(radius * 1.25, -radius * 0.62, radius * 1.75, radius * 0.24);
+        ctx.moveTo(radius * 0.16, eyeOriginY);
+        ctx.quadraticCurveTo(radius * 1.15, eyeOriginY - radius * 0.25, radius * 1.62, radius * 0.26);
         ctx.stroke();
 
         ctx.strokeStyle = '#BAE6FD';
         ctx.lineWidth = Math.max(1.5, radius * 0.05);
         ctx.beginPath();
-        ctx.moveTo(radius * 0.24, -radius * 0.51);
-        ctx.quadraticCurveTo(radius * 1.22, -radius * 0.65, radius * 1.7, radius * 0.18);
+        ctx.moveTo(radius * 0.18, eyeOriginY - radius * 0.03);
+        ctx.quadraticCurveTo(radius * 1.12, eyeOriginY - radius * 0.28, radius * 1.58, radius * 0.2);
         ctx.stroke();
 
         // Animated tear drops flying along the arc into bucket
         ctx.fillStyle = '#0EA5E9';
         for (let i = 0; i < 4; i++) {
           const dt = (state.actionPhase * 0.35 + i * 0.25) % 1;
-          const ax = (1 - dt) * (1 - dt) * (radius * 0.22) + 2 * (1 - dt) * dt * (radius * 1.25) + dt * dt * (radius * 1.75);
-          const ay = (1 - dt) * (1 - dt) * (-radius * 0.48) + 2 * (1 - dt) * dt * (-radius * 0.62) + dt * dt * (radius * 0.24);
+          const ax = (1 - dt) * (1 - dt) * (radius * 0.16) + 2 * (1 - dt) * dt * (radius * 1.15) + dt * dt * (radius * 1.62);
+          const ay = (1 - dt) * (1 - dt) * eyeOriginY + 2 * (1 - dt) * dt * (eyeOriginY - radius * 0.25) + dt * dt * (radius * 0.26);
           ctx.beginPath();
-          ctx.arc(ax, ay, radius * 0.08, 0, Math.PI * 2);
+          ctx.arc(ax, ay, radius * 0.075, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -1687,13 +1982,25 @@ function drawLayerGraphic(
       const species = (p.species || 'cat').toLowerCase();
 
       if (species === 'bird' || species === 'butterfly' || species === 'dragon') {
-        const flap = Math.sin(state.actionPhase * 2.5) * radius * 0.42;
-        // Wing
-        ctx.fillStyle = p.accentColor || sec;
+        const flap = Math.sin(state.actionPhase * 2.8) * radius * 0.44;
+        const farFlap = Math.sin(state.actionPhase * 2.8 + 0.35) * radius * 0.38;
+
+        // Far wing (behind body)
+        ctx.fillStyle = sec;
         ctx.strokeStyle = outline;
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.1, 0);
-        ctx.quadraticCurveTo(-radius * 0.55, -radius * 0.65 + flap, -radius * 0.78, -radius * 0.1 + flap);
+        ctx.moveTo(radius * 0.06, -radius * 0.08);
+        ctx.quadraticCurveTo(radius * 0.22, -radius * 0.62 + farFlap, -radius * 0.28, -radius * 0.28 + farFlap);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Tail feathers
+        ctx.fillStyle = p.accentColor || col;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.44, 0);
+        ctx.lineTo(-radius * 0.78, -radius * 0.16);
+        ctx.lineTo(-radius * 0.74, radius * 0.14);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -1702,6 +2009,15 @@ function drawLayerGraphic(
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.ellipse(0, 0, radius * 0.52, radius * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Near wing
+        ctx.fillStyle = p.accentColor || sec;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.05, 0);
+        ctx.quadraticCurveTo(-radius * 0.52, -radius * 0.68 + flap, -radius * 0.78, -radius * 0.1 + flap);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
@@ -1716,6 +2032,99 @@ function drawLayerGraphic(
         ctx.stroke();
 
         drawFace(ctx, radius * 0.22, -radius * 0.05, radius * 0.25, p.expression, state.actionPhase);
+      } else if (species === 'peacock') {
+        // Animated shimmering fanned peacock plume
+        const fanSpread = 0.85 + Math.sin(state.actionPhase * 1.6) * 0.15;
+        const featherCount = 9;
+        for (let f = 0; f < featherCount; f++) {
+          const frac = f / (featherCount - 1) - 0.5;
+          const ang = -Math.PI * 0.68 + frac * Math.PI * 0.95 * fanSpread;
+          const fLen = radius * (0.95 + (1 - Math.abs(frac)) * 0.22);
+          const fx = -radius * 0.18 + Math.cos(ang) * fLen;
+          const fy = radius * 0.12 + Math.sin(ang) * fLen;
+
+          ctx.strokeStyle = '#15803D';
+          ctx.lineWidth = Math.max(2, radius * 0.06);
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.18, radius * 0.12);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#10B981';
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = Math.max(1, lineW * 0.55);
+          ctx.beginPath();
+          ctx.arc(fx, fy, radius * 0.13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(fx, fy, radius * 0.065, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#1E3A8A';
+          ctx.beginPath();
+          ctx.arc(fx, fy, radius * 0.032, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Strutting bird legs
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = Math.max(2.5, radius * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.06, radius * 0.36);
+        ctx.lineTo(-radius * 0.06 + Math.sin(strideAngle) * radius * 0.2, radius * 0.78);
+        ctx.moveTo(radius * 0.12, radius * 0.36);
+        ctx.lineTo(radius * 0.12 - Math.sin(strideAngle) * radius * 0.2, radius * 0.78);
+        ctx.stroke();
+
+        // Peacock body & graceful neck
+        ctx.fillStyle = col || '#0284C7';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = lineW;
+        ctx.beginPath();
+        ctx.ellipse(-radius * 0.02, radius * 0.2, radius * 0.34, radius * 0.24, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const neckSway = Math.sin(state.actionPhase * 1.4) * radius * 0.05;
+        ctx.strokeStyle = col || '#0284C7';
+        ctx.lineWidth = radius * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.18, radius * 0.1);
+        ctx.quadraticCurveTo(radius * 0.32, -radius * 0.2, radius * 0.24 + neckSway, -radius * 0.45);
+        ctx.stroke();
+
+        // Crest crown feathers
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = Math.max(1.5, radius * 0.04);
+        for (const cx of [-0.08, 0, 0.08]) {
+          ctx.beginPath();
+          ctx.moveTo(radius * 0.24 + neckSway, -radius * 0.58);
+          ctx.lineTo(radius * (0.24 + cx) + neckSway, -radius * 0.78);
+          ctx.stroke();
+        }
+
+        // Head & beak
+        ctx.fillStyle = col || '#0284C7';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = lineW;
+        ctx.beginPath();
+        ctx.arc(radius * 0.24 + neckSway, -radius * 0.48, radius * 0.19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.4 + neckSway, -radius * 0.5);
+        ctx.lineTo(radius * 0.62 + neckSway, -radius * 0.45);
+        ctx.lineTo(radius * 0.4 + neckSway, -radius * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        drawFace(ctx, radius * 0.27 + neckSway, -radius * 0.48, radius * 0.17, p.expression, state.actionPhase);
       } else if (species === 'fish') {
         const tailWag = Math.sin(state.actionPhase * 2.2) * radius * 0.2;
         ctx.fillStyle = p.accentColor || sec;
@@ -1766,9 +2175,15 @@ function drawLayerGraphic(
         ctx.arc(radius * 0.26, -radius * 0.28, radius * 0.32, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // Legs
-        ctx.fillRect(-radius * 0.36, radius * 0.42, radius * 0.18, radius * 0.36);
-        ctx.fillRect(radius * 0.12, radius * 0.42, radius * 0.18, radius * 0.36);
+        // Animated elephant legs
+        ctx.strokeStyle = col;
+        ctx.lineWidth = radius * 0.18;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.28, radius * 0.4);
+        ctx.lineTo(-radius * 0.28 + Math.sin(strideAngle) * radius * 0.22, radius * 0.78);
+        ctx.moveTo(radius * 0.2, radius * 0.4);
+        ctx.lineTo(radius * 0.2 - Math.sin(strideAngle) * radius * 0.22, radius * 0.78);
+        ctx.stroke();
         drawFace(ctx, radius * 0.3, -radius * 0.3, radius * 0.24, p.expression, state.actionPhase);
       } else if (species === 'snake') {
         ctx.strokeStyle = col;
@@ -1790,7 +2205,7 @@ function drawLayerGraphic(
         ctx.stroke();
         drawFace(ctx, radius * 0.74, 0, radius * 0.2, p.expression, state.actionPhase);
       } else {
-        // Cat, Dog, Rabbit, Lion, Monkey, Horse, Cow, Frog, Duck
+        // Cat, Dog, Rabbit, Lion, Monkey, Horse, Cow, Frog, Panda, Bear, Unicorn
         const tailWag = Math.sin(state.actionPhase * 2.4) * radius * 0.22;
         ctx.strokeStyle = col;
         ctx.lineWidth = radius * 0.16;
@@ -1799,14 +2214,25 @@ function drawLayerGraphic(
         ctx.quadraticCurveTo(-radius * 0.78, radius * 0.05 + tailWag, -radius * 0.65, -radius * 0.32 + tailWag);
         ctx.stroke();
 
-        // Paws/Legs
-        ctx.strokeStyle = col;
-        ctx.lineWidth = radius * 0.18;
+        // Far pair of legs (slightly behind/shaded)
+        const pawStride = isMovingLimbs ? Math.sin(state.actionPhase * gaitFreq) * radius * 0.26 : Math.sin(state.actionPhase * 1.2) * radius * 0.05;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = radius * 0.16;
         ctx.beginPath();
-        ctx.moveTo(-radius * 0.22, radius * 0.35);
-        ctx.lineTo(-radius * 0.22 + Math.sin(swing) * radius * 0.22, radius * 0.75);
-        ctx.moveTo(radius * 0.22, radius * 0.35);
-        ctx.lineTo(radius * 0.22 - Math.sin(swing) * radius * 0.22, radius * 0.75);
+        ctx.moveTo(-radius * 0.28, radius * 0.34);
+        ctx.lineTo(-radius * 0.28 - pawStride, radius * 0.74);
+        ctx.moveTo(radius * 0.16, radius * 0.34);
+        ctx.lineTo(radius * 0.16 + pawStride, radius * 0.74);
+        ctx.stroke();
+
+        // Near pair of legs
+        ctx.strokeStyle = col;
+        ctx.lineWidth = radius * 0.17;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.16, radius * 0.34);
+        ctx.lineTo(-radius * 0.16 + pawStride, radius * 0.77 - legLiftA * radius * 0.08);
+        ctx.moveTo(radius * 0.26, radius * 0.34);
+        ctx.lineTo(radius * 0.26 - pawStride, radius * 0.77 - legLiftB * radius * 0.08);
         ctx.stroke();
 
         // Body
@@ -1814,9 +2240,13 @@ function drawLayerGraphic(
         ctx.strokeStyle = outline;
         ctx.lineWidth = lineW;
         ctx.beginPath();
-        ctx.ellipse(0, radius * 0.18, radius * 0.42, radius * 0.36, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, radius * 0.18, radius * 0.44, radius * 0.34, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        // Head bounce
+        ctx.save();
+        ctx.translate(0, torsoBob * 0.8);
 
         // Lion mane
         if (species === 'lion') {
@@ -1827,16 +2257,7 @@ function drawLayerGraphic(
           ctx.stroke();
         }
 
-        // Peacock colorful tail fan
-        if (species === 'peacock') {
-          ctx.fillStyle = '#0EA5E9';
-          ctx.beginPath();
-          ctx.arc(-radius * 0.25, -radius * 0.15, radius * 0.65, Math.PI * 0.8, Math.PI * 2.1);
-          ctx.fill();
-          ctx.stroke();
-        }
-
-        // Ears (round for bear/panda/monkey, tall for rabbit, horns for unicorn)
+        // Ears (round for bear/panda/monkey, tall for rabbit, pointed for cat/dog/lion)
         if (species === 'bear' || species === 'panda' || species === 'monkey') {
           ctx.fillStyle = species === 'panda' ? '#0F172A' : col;
           ctx.beginPath();
@@ -1889,6 +2310,7 @@ function drawLayerGraphic(
         ctx.fill();
 
         drawFace(ctx, radius * 0.04, -radius * 0.35, radius * 0.32, p.expression, state.actionPhase);
+        ctx.restore();
       }
       break;
     }
@@ -2067,17 +2489,33 @@ function drawLayerGraphic(
         }
       }
 
-      // Wheels
+      // Wheels with animated rotating spokes
+      const wheelSpin =
+        state.x * 0.45 + (state.actionType === 'drive' ? state.actionPhase * 2.2 : 0);
       for (const wx of [-radius * 0.48, radius * 0.48]) {
+        ctx.save();
+        ctx.translate(wx, radius * 0.38);
+        ctx.rotate(wheelSpin);
         ctx.fillStyle = wheelCol;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = lineW;
         ctx.beginPath();
-        ctx.arc(wx, radius * 0.38, radius * 0.24, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#CBD5E1';
         ctx.beginPath();
-        ctx.arc(wx, radius * 0.38, radius * 0.1, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.11, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = Math.max(1.5, radius * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.18, 0);
+        ctx.lineTo(radius * 0.18, 0);
+        ctx.moveTo(0, -radius * 0.18);
+        ctx.lineTo(0, radius * 0.18);
+        ctx.stroke();
+        ctx.restore();
       }
       break;
     }
@@ -2094,12 +2532,25 @@ function drawLayerGraphic(
         ctx.fill();
         ctx.stroke();
       }
+      const busSpin = state.x * 0.45 + (state.actionType === 'drive' ? state.actionPhase * 2.2 : 0);
       for (const wx of [-radius * 0.58, radius * 0.58]) {
+        ctx.save();
+        ctx.translate(wx, radius * 0.44);
+        ctx.rotate(busSpin);
         ctx.fillStyle = '#1E293B';
         ctx.beginPath();
-        ctx.arc(wx, radius * 0.44, radius * 0.22, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = Math.max(1.5, radius * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.14, 0);
+        ctx.lineTo(radius * 0.14, 0);
+        ctx.moveTo(0, -radius * 0.14);
+        ctx.lineTo(0, radius * 0.14);
+        ctx.stroke();
+        ctx.restore();
       }
       break;
     }
@@ -2121,24 +2572,48 @@ function drawLayerGraphic(
         ctx.fill();
         ctx.stroke();
       }
+      const trainSpin = state.x * 0.45 + (state.actionType === 'drive' ? state.actionPhase * 2.4 : 0);
       for (const wx of [-radius * 0.65, 0, radius * 0.65]) {
+        ctx.save();
+        ctx.translate(wx, radius * 0.42);
+        ctx.rotate(trainSpin);
         ctx.fillStyle = '#0F172A';
         ctx.beginPath();
-        ctx.arc(wx, radius * 0.42, radius * 0.19, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.19, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = Math.max(1.5, radius * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.13, 0);
+        ctx.lineTo(radius * 0.13, 0);
+        ctx.stroke();
+        ctx.restore();
       }
       break;
     }
 
     case 'bicycle': {
       ctx.strokeStyle = outline;
+      const bikeSpin = state.x * 0.5 + (state.actionType === 'drive' ? state.actionPhase * 2.4 : 0);
       for (const wx of [-radius * 0.55, radius * 0.55]) {
+        ctx.save();
+        ctx.translate(wx, radius * 0.25);
+        ctx.rotate(bikeSpin);
         ctx.strokeStyle = '#0F172A';
         ctx.lineWidth = Math.max(3, radius * 0.08);
         ctx.beginPath();
-        ctx.arc(wx, radius * 0.25, radius * 0.34, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.34, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.lineWidth = Math.max(1.5, radius * 0.03);
+        ctx.strokeStyle = '#94A3B8';
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.3, 0);
+        ctx.lineTo(radius * 0.3, 0);
+        ctx.moveTo(0, -radius * 0.3);
+        ctx.lineTo(0, radius * 0.3);
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.strokeStyle = p.primaryColor || '#EF4444';
       ctx.lineWidth = Math.max(3, radius * 0.09);
@@ -2718,6 +3193,45 @@ function drawLayerGraphic(
     }
 
     case 'table': {
+      if (p.style === 'lab_clean') {
+        // Sleek wide modern clinical laboratory workbench spanning foreground equipment
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = lineW * 0.85;
+        // Grounded floor shadow directly beneath cabinet
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+        drawRoundedRect(ctx, -radius * 1.84, radius * 0.5, radius * 3.68, radius * 0.09, 4);
+        ctx.fill();
+        // Cabinet body
+        ctx.fillStyle = '#E2E8F0';
+        drawRoundedRect(ctx, -radius * 1.8, -radius * 0.02, radius * 3.6, radius * 0.56, 6);
+        ctx.fill();
+        ctx.stroke();
+        // Vertical cabinet dividers & brushed steel handles
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = Math.max(1.5, lineW * 0.45);
+        for (const divX of [-radius * 0.9, 0, radius * 0.9]) {
+          ctx.beginPath();
+          ctx.moveTo(divX, 0);
+          ctx.lineTo(divX, radius * 0.52);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#64748B';
+        for (const hx of [-radius * 1.35, -radius * 0.45, radius * 0.45, radius * 1.35]) {
+          drawRoundedRect(ctx, hx - radius * 0.12, radius * 0.12, radius * 0.24, radius * 0.04, 2);
+          ctx.fill();
+        }
+        // Crisp white lab countertop + cyan medical trim
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = lineW * 0.85;
+        ctx.fillStyle = '#FFFFFF';
+        drawRoundedRect(ctx, -radius * 1.9, -radius * 0.14, radius * 3.8, radius * 0.14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0EA5E9';
+        ctx.fillRect(-radius * 1.86, -radius * 0.04, radius * 3.72, radius * 0.035);
+        break;
+      }
+
       ctx.strokeStyle = outline;
       ctx.fillStyle = p.primaryColor || '#B45309';
       drawRoundedRect(ctx, -radius * 0.85, -radius * 0.05, radius * 1.7, radius * 0.18, 4);
@@ -3018,25 +3532,7 @@ function drawLayerGraphic(
     case 'food_item': {
       const style = p.style || 'cake';
       ctx.strokeStyle = outline;
-      if (style === 'mango') {
-        ctx.save();
-        ctx.rotate(-0.35);
-        ctx.fillStyle = p.primaryColor || '#FACC15';
-        ctx.beginPath();
-        ctx.moveTo(0, -radius * 0.62);
-        ctx.bezierCurveTo(radius * 0.56, -radius * 0.58, radius * 0.62, radius * 0.12, 0, radius * 0.48);
-        ctx.bezierCurveTo(-radius * 0.56, radius * 0.12, -radius * 0.42, -radius * 0.54, 0, -radius * 0.62);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = p.accentColor || '#16A34A';
-        ctx.lineWidth = Math.max(1.5, radius * 0.07);
-        ctx.beginPath();
-        ctx.moveTo(0, -radius * 0.54);
-        ctx.quadraticCurveTo(radius * 0.08, -radius * 0.78, radius * 0.32, -radius * 0.72);
-        ctx.stroke();
-        ctx.restore();
-      } else if (style === 'cake') {
+      if (style === 'cake') {
         ctx.fillStyle = '#FDE68A';
         drawRoundedRect(ctx, -radius * 0.6, -radius * 0.15, radius * 1.2, radius * 0.65, 6);
         ctx.fill();
@@ -3110,6 +3606,485 @@ function drawLayerGraphic(
       break;
     }
 
+    case 'trophy': {
+      ctx.strokeStyle = outline;
+      // Handles
+      ctx.lineWidth = Math.max(2.5, radius * 0.09);
+      ctx.beginPath();
+      ctx.arc(-radius * 0.36, -radius * 0.2, radius * 0.22, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(radius * 0.36, -radius * 0.2, radius * 0.22, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+
+      ctx.lineWidth = lineW;
+      // Base
+      ctx.fillStyle = p.accentColor || '#B45309';
+      drawRoundedRect(ctx, -radius * 0.34, radius * 0.44, radius * 0.68, radius * 0.24, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(-radius * 0.1, radius * 0.18, radius * 0.2, radius * 0.28);
+
+      // Cup bowl
+      ctx.fillStyle = p.primaryColor || '#FACC15';
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.42, -radius * 0.48);
+      ctx.lineTo(radius * 0.42, -radius * 0.48);
+      ctx.quadraticCurveTo(radius * 0.32, radius * 0.22, 0, radius * 0.22);
+      ctx.quadraticCurveTo(-radius * 0.32, radius * 0.22, -radius * 0.42, -radius * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'treasure_chest': {
+      ctx.strokeStyle = outline;
+      ctx.fillStyle = p.primaryColor || '#92400E';
+      drawRoundedRect(ctx, -radius * 0.65, -radius * 0.15, radius * 1.3, radius * 0.72, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Open gold lid
+      ctx.fillStyle = '#78350F';
+      ctx.beginPath();
+      ctx.arc(0, -radius * 0.16, radius * 0.64, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Gold coins glow & bands
+      ctx.fillStyle = p.accentColor || '#FACC15';
+      for (const gx of [-radius * 0.3, 0, radius * 0.3]) {
+        ctx.beginPath();
+        ctx.arc(gx, -radius * 0.14, radius * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawRoundedRect(ctx, -radius * 0.12, -radius * 0.08, radius * 0.24, radius * 0.3, 3);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'portal': {
+      const outer = p.primaryColor || '#A855F7';
+      const inner = p.accentColor || '#38BDF8';
+      const pulse = 0.94 + Math.sin(state.actionPhase * 4) * 0.08;
+      ctx.save();
+      ctx.fillStyle = `${outer}44`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.56 * pulse, radius * 0.88 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = outer;
+      ctx.lineWidth = Math.max(3, radius * 0.12);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.48 * pulse, radius * 0.78 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = inner;
+      ctx.lineWidth = Math.max(2, radius * 0.08);
+      ctx.rotate(state.actionPhase * 1.8);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.28, radius * 0.52, 0, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'explosion': {
+      const pts = 10;
+      ctx.fillStyle = p.primaryColor || '#F97316';
+      ctx.strokeStyle = outline;
+      ctx.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const rad = i % 2 === 0 ? radius * 0.92 : radius * 0.44;
+        const a = (i / (pts * 2)) * Math.PI * 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.accentColor || '#FDE047';
+      ctx.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const rad = i % 2 === 0 ? radius * 0.52 : radius * 0.24;
+        const a = (i / (pts * 2)) * Math.PI * 2 + 0.18;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+
+    case 'traffic_light': {
+      ctx.strokeStyle = outline;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-radius * 0.08, 0, radius * 0.16, radius * 0.95);
+      ctx.fillStyle = p.primaryColor || '#1E293B';
+      drawRoundedRect(ctx, -radius * 0.28, -radius * 0.78, radius * 0.56, radius * 0.95, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      const activeIdx = Math.floor((state.normalizedTime * 3) % 3);
+      const bulbs = [
+        { y: -radius * 0.56, col: '#EF4444', idx: 0 },
+        { y: -radius * 0.3, col: '#FACC15', idx: 1 },
+        { y: -radius * 0.04, col: '#22C55E', idx: 2 },
+      ];
+      for (const b of bulbs) {
+        ctx.fillStyle = activeIdx === b.idx ? b.col : '#0F172A';
+        ctx.beginPath();
+        ctx.arc(0, b.y, radius * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'tent': {
+      ctx.strokeStyle = outline;
+      ctx.fillStyle = p.primaryColor || '#F97316';
+      ctx.beginPath();
+      ctx.moveTo(0, -radius * 0.68);
+      ctx.lineTo(radius * 0.85, radius * 0.58);
+      ctx.lineTo(-radius * 0.85, radius * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.accentColor || '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(0, -radius * 0.05);
+      ctx.lineTo(radius * 0.28, radius * 0.58);
+      ctx.lineTo(-radius * 0.28, radius * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'bridge': {
+      ctx.strokeStyle = outline;
+      ctx.fillStyle = p.primaryColor || '#92400E';
+      ctx.beginPath();
+      ctx.moveTo(-radius * 1.15, radius * 0.22);
+      ctx.quadraticCurveTo(0, -radius * 0.45, radius * 1.15, radius * 0.22);
+      ctx.lineTo(radius * 1.15, radius * 0.45);
+      ctx.quadraticCurveTo(0, -radius * 0.18, -radius * 1.15, radius * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'microscope': {
+      const bodyCol = p.primaryColor || '#F8FAFC';
+      const accentCol = p.accentColor || '#0EA5E9';
+      const focusBob = Math.sin(state.actionPhase * 1.6) * radius * 0.025;
+      const beamAlpha = 0.25 + 0.18 * Math.sin(state.actionPhase * 2.5);
+
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineW * 0.85;
+
+      // Base foot
+      ctx.fillStyle = '#334155';
+      drawRoundedRect(ctx, -radius * 0.56, radius * 0.48, radius * 1.12, radius * 0.22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accentCol;
+      drawRoundedRect(ctx, -radius * 0.46, radius * 0.44, radius * 0.92, radius * 0.06, 3);
+      ctx.fill();
+
+      // Illuminator light beam under stage
+      const beamGrad = ctx.createLinearGradient(-radius * 0.1, radius * 0.44, -radius * 0.1, radius * 0.14);
+      beamGrad.addColorStop(0, `rgba(56, 189, 248, ${(beamAlpha + 0.2).toFixed(2)})`);
+      beamGrad.addColorStop(1, `rgba(56, 189, 248, ${(beamAlpha * 0.4).toFixed(2)})`);
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.22, radius * 0.44);
+      ctx.lineTo(radius * 0.02, radius * 0.44);
+      ctx.lineTo(-radius * 0.04, radius * 0.16);
+      ctx.lineTo(-radius * 0.16, radius * 0.16);
+      ctx.closePath();
+      ctx.fill();
+
+      // Specimen stage & glowing glass slide
+      ctx.fillStyle = '#1E293B';
+      drawRoundedRect(ctx, -radius * 0.44, radius * 0.1, radius * 0.72, radius * 0.09, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#BAE6FD';
+      drawRoundedRect(ctx, -radius * 0.34, radius * 0.05, radius * 0.48, radius * 0.05, 2);
+      ctx.fill();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(-radius * 0.1, radius * 0.075, radius * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Curved C-arm
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.2, radius * 0.48);
+      ctx.quadraticCurveTo(radius * 0.56, radius * 0.15, radius * 0.34, -radius * 0.42);
+      ctx.lineTo(radius * 0.12, -radius * 0.42);
+      ctx.quadraticCurveTo(radius * 0.34, radius * 0.06, radius * 0.02, radius * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Coarse focus dial on arm
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(radius * 0.34, radius * 0.06, radius * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accentCol;
+      ctx.beginPath();
+      ctx.arc(radius * 0.34, radius * 0.06, radius * 0.045, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Optical head + eyepiece + objective lenses (slight focus travel)
+      ctx.save();
+      ctx.translate(0, focusBob);
+      ctx.fillStyle = bodyCol;
+      drawRoundedRect(ctx, -radius * 0.26, -radius * 0.56, radius * 0.48, radius * 0.26, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Angled eyepiece
+      ctx.save();
+      ctx.translate(-radius * 0.14, -radius * 0.56);
+      ctx.rotate(-0.36);
+      ctx.fillStyle = '#334155';
+      drawRoundedRect(ctx, -radius * 0.09, -radius * 0.32, radius * 0.18, radius * 0.34, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0F172A';
+      drawRoundedRect(ctx, -radius * 0.11, -radius * 0.36, radius * 0.22, radius * 0.08, 3);
+      ctx.fill();
+      ctx.restore();
+
+      // Objective nosepiece & lenses
+      ctx.fillStyle = '#64748B';
+      drawRoundedRect(ctx, -radius * 0.22, -radius * 0.3, radius * 0.26, radius * 0.11, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#94A3B8';
+      drawRoundedRect(ctx, -radius * 0.15, -radius * 0.2, radius * 0.11, radius * 0.2, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accentCol;
+      drawRoundedRect(ctx, -radius * 0.01, -radius * 0.21, radius * 0.09, radius * 0.15, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'test_tube_rack': {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineW * 0.8;
+
+      const tubeColors = ['#EF4444', '#F59E0B', '#0EA5E9', '#10B981'];
+      const fillHeights = [0.64, 0.52, 0.72, 0.58];
+      const tubeXs = [-radius * 0.51, -radius * 0.17, radius * 0.17, radius * 0.51];
+
+      // Rack base & pillars
+      ctx.fillStyle = '#475569';
+      drawRoundedRect(ctx, -radius * 0.82, radius * 0.52, radius * 1.64, radius * 0.16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      drawRoundedRect(ctx, -radius * 0.76, -radius * 0.08, radius * 0.1, radius * 0.62, 3);
+      ctx.fill();
+      ctx.stroke();
+      drawRoundedRect(ctx, radius * 0.66, -radius * 0.08, radius * 0.1, radius * 0.62, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 4 glass test tubes with liquid & rising micro-bubbles
+      tubeXs.forEach((tx, idx) => {
+        const w = radius * 0.2;
+        const topY = -radius * 0.58;
+        const botY = radius * 0.48;
+        const liqH = (botY - topY) * fillHeights[idx];
+        const liqTop = botY - liqH;
+        const wave = Math.sin(state.actionPhase * 2.8 + idx * 1.3) * radius * 0.02;
+
+        // Glass tube body
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+        drawRoundedRect(ctx, tx - w / 2, topY, w, botY - topY, w * 0.48);
+        ctx.fill();
+        ctx.stroke();
+
+        // Colored sample liquid inside
+        ctx.save();
+        drawRoundedRect(ctx, tx - w / 2 + 1.5, topY + 2, w - 3, botY - topY - 4, w * 0.42);
+        ctx.clip();
+        ctx.fillStyle = tubeColors[idx];
+        ctx.beginPath();
+        ctx.moveTo(tx - w, liqTop + wave);
+        ctx.quadraticCurveTo(tx, liqTop - wave, tx + w, liqTop + wave);
+        ctx.lineTo(tx + w, botY + 6);
+        ctx.lineTo(tx - w, botY + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Rising animated micro-bubble
+        const bProg = ((state.normalizedTime * 1.6 + idx * 0.27) % 1);
+        const by = botY - 4 - bProg * (liqH - 6);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.beginPath();
+        ctx.arc(tx + Math.sin(bProg * 8 + idx) * w * 0.16, by, Math.max(1.8, w * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Glass top rim & vertical specular highlight
+        ctx.fillStyle = '#FFFFFF';
+        drawRoundedRect(ctx, tx - w * 0.62, topY - radius * 0.04, w * 1.24, radius * 0.07, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fillRect(tx - w * 0.26, topY + radius * 0.08, w * 0.15, (botY - topY) * 0.72);
+      });
+
+      // Top rack rail across tubes
+      ctx.fillStyle = '#0EA5E9';
+      drawRoundedRect(ctx, -radius * 0.82, -radius * 0.12, radius * 1.64, radius * 0.11, 4);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'digital_report': {
+      const mW = radius * 1.72;
+      const mH = radius * 1.16;
+      const left = -mW / 2;
+      const top = -mH / 2 - radius * 0.08;
+
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineW * 0.85;
+
+      // Monitor stand & base
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-radius * 0.1, top + mH - 2, radius * 0.2, radius * 0.26);
+      ctx.strokeRect(-radius * 0.1, top + mH - 2, radius * 0.2, radius * 0.26);
+      ctx.fillStyle = '#334155';
+      drawRoundedRect(ctx, -radius * 0.42, top + mH + radius * 0.2, radius * 0.84, radius * 0.1, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sleek dark bezel
+      ctx.fillStyle = p.primaryColor || '#0F172A';
+      drawRoundedRect(ctx, left, top, mW, mH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp screen display
+      const pad = radius * 0.1;
+      const sX = left + pad;
+      const sY = top + pad;
+      const sW = mW - pad * 2;
+      const sH = mH - pad * 2;
+      ctx.fillStyle = '#F8FAFC';
+      drawRoundedRect(ctx, sX, sY, sW, sH, 6);
+      ctx.fill();
+
+      // Clinical report header bar
+      ctx.fillStyle = '#0EA5E9';
+      drawRoundedRect(ctx, sX, sY, sW, sH * 0.2, 5);
+      ctx.fill();
+      ctx.font = `700 ${Math.max(8, Math.round(radius * 0.14))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('LAB REPORT', sX + sW * 0.07, sY + sH * 0.105);
+
+      // Live pulsing green status dot
+      const pulse = 0.65 + 0.35 * Math.sin(state.actionPhase * 3);
+      ctx.fillStyle = `rgba(16, 185, 129, ${pulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sX + sW * 0.89, sY + sH * 0.105, Math.max(3, radius * 0.055), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Left diagnostic card: dark ECG graph + animated scan sweep
+      const ecgX = sX + sW * 0.06;
+      const ecgY = sY + sH * 0.27;
+      const ecgW = sW * 0.48;
+      const ecgH = sH * 0.36;
+      ctx.fillStyle = '#0F172A';
+      drawRoundedRect(ctx, ecgX, ecgY, ecgW, ecgH, 4);
+      ctx.fill();
+
+      ctx.save();
+      drawRoundedRect(ctx, ecgX, ecgY, ecgW, ecgH, 4);
+      ctx.clip();
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = Math.max(1.8, radius * 0.032);
+      ctx.beginPath();
+      const scroll = (state.normalizedTime * 1.8) % 1;
+      for (let i = 0; i <= 24; i++) {
+        const px = ecgX + (i / 24) * ecgW;
+        const phasePos = ((i / 24) + scroll) % 1;
+        let spike = 0;
+        if (phasePos > 0.38 && phasePos < 0.46) spike = -0.35;
+        else if (phasePos >= 0.46 && phasePos < 0.52) spike = 0.25;
+        else if (phasePos >= 0.52 && phasePos < 0.58) spike = -0.15;
+        const py = ecgY + ecgH * 0.55 + spike * ecgH;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Moving vertical scanner beam
+      const scanX = ecgX + ((state.normalizedTime * 1.4) % 1) * ecgW;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.fillRect(scanX - 3, ecgY, 6, ecgH);
+      ctx.restore();
+
+      // Bottom left 3 biomarker bars
+      const barColors = ['#0EA5E9', '#10B981', '#6366F1'];
+      const barTargets = [0.78, 0.9, 0.65];
+      barTargets.forEach((tVal, bIdx) => {
+        const by = sY + sH * (0.69 + bIdx * 0.095);
+        const bw = sW * 0.48;
+        ctx.fillStyle = '#E2E8F0';
+        drawRoundedRect(ctx, ecgX, by, bw, sH * 0.055, 2);
+        ctx.fill();
+        const animW = bw * tVal * Math.min(1, 0.4 + state.normalizedTime * 0.9);
+        ctx.fillStyle = barColors[bIdx];
+        drawRoundedRect(ctx, ecgX, by, animW, sH * 0.055, 2);
+        ctx.fill();
+      });
+
+      // Right column: Clean result badge & test rows
+      const rX = sX + sW * 0.59;
+      const rW = sW * 0.35;
+      ctx.fillStyle = '#ECFDF5';
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(ctx, rX, ecgY, rW, sH * 0.36, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `800 ${Math.max(8, Math.round(radius * 0.14))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = '#047857';
+      ctx.textAlign = 'center';
+      ctx.fillText('NORMAL', rX + rW / 2, ecgY + sH * 0.14);
+      ctx.font = `700 ${Math.max(9, Math.round(radius * 0.18))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = '#10B981';
+      ctx.fillText('✓ 98%', rX + rW / 2, ecgY + sH * 0.27);
+
+      // Summary lines under NORMAL card
+      ctx.fillStyle = '#CBD5E1';
+      for (let row = 0; row < 3; row++) {
+        drawRoundedRect(ctx, rX, sY + sH * (0.69 + row * 0.095), rW * (row === 2 ? 0.72 : 1), sH * 0.055, 2);
+        ctx.fill();
+      }
+      break;
+    }
+
     case 'prop_badge': {
       const label = (p.text || p.signText || layer.name).toUpperCase();
       ctx.strokeStyle = outline;
@@ -3129,33 +4104,66 @@ function drawLayerGraphic(
       const shapes = p.customShapes || [];
       const s = radius / 50;
       for (const item of shapes) {
-        ctx.fillStyle = item.fill || p.primaryColor || '#FF5A36';
+        ctx.save();
+        if (typeof item.opacity === 'number') {
+          ctx.globalAlpha *= Math.max(0, Math.min(1, item.opacity));
+        }
+        const cxPx = (item.cx ?? 0) * s;
+        const cyPx = (item.cy ?? 0) * s;
+        if (item.rotation) {
+          ctx.translate(cxPx, cyPx);
+          ctx.rotate((item.rotation * Math.PI) / 180);
+          ctx.translate(-cxPx, -cyPx);
+        }
+
+        const hasFill = item.fill && item.fill !== 'none' && item.fill !== 'transparent';
+        ctx.fillStyle = hasFill ? item.fill! : p.primaryColor || '#FF5A36';
         ctx.strokeStyle = item.stroke || outline;
-        ctx.lineWidth = item.strokeWidth ?? lineW;
+        ctx.lineWidth = (item.strokeWidth ?? 2) * Math.max(0.75, s);
+        ctx.lineCap = item.lineCap || 'round';
+        ctx.lineJoin = 'round';
+
         if (item.shape === 'circle') {
           ctx.beginPath();
-          ctx.arc((item.cx ?? 0) * s, (item.cy ?? 0) * s, (item.r ?? 25) * s, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(cxPx, cyPx, (item.r ?? 25) * s, 0, Math.PI * 2);
+          if (hasFill) ctx.fill();
           if (item.stroke) ctx.stroke();
         } else if (item.shape === 'rect') {
           const rw = (item.w ?? 40) * s;
           const rh = (item.h ?? 40) * s;
-          drawRoundedRect(ctx, (item.cx ?? 0) * s - rw / 2, (item.cy ?? 0) * s - rh / 2, rw, rh, 4);
-          ctx.fill();
+          const cr = (item.cornerRadius ?? 4) * s;
+          drawRoundedRect(ctx, cxPx - rw / 2, cyPx - rh / 2, rw, rh, cr);
+          if (hasFill) ctx.fill();
           if (item.stroke) ctx.stroke();
         } else if (item.shape === 'ellipse') {
           ctx.beginPath();
           ctx.ellipse(
-            (item.cx ?? 0) * s,
-            (item.cy ?? 0) * s,
-            (item.rx ?? 30) * s,
-            (item.ry ?? 20) * s,
+            cxPx,
+            cyPx,
+            Math.max(1, (item.rx ?? 30) * s),
+            Math.max(1, (item.ry ?? 20) * s),
             0,
             0,
             Math.PI * 2
           );
-          ctx.fill();
+          if (hasFill) ctx.fill();
           if (item.stroke) ctx.stroke();
+        } else if (item.shape === 'line') {
+          ctx.beginPath();
+          ctx.moveTo((item.x1 ?? 0) * s, (item.y1 ?? 0) * s);
+          ctx.lineTo((item.x2 ?? 0) * s, (item.y2 ?? 0) * s);
+          ctx.stroke();
+        } else if (item.shape === 'arc') {
+          ctx.beginPath();
+          const startA = ((item.startAngle ?? 0) * Math.PI) / 180;
+          const endA = ((item.endAngle ?? 180) * Math.PI) / 180;
+          if (item.rx && item.ry) {
+            ctx.ellipse(cxPx, cyPx, Math.max(1, item.rx * s), Math.max(1, item.ry * s), 0, startA, endA);
+          } else {
+            ctx.arc(cxPx, cyPx, Math.max(1, (item.r ?? 20) * s), startA, endA);
+          }
+          if (hasFill) ctx.fill();
+          if (item.stroke || !hasFill) ctx.stroke();
         } else if ((item.shape === 'polygon' || item.shape === 'triangle') && item.points?.length) {
           ctx.beginPath();
           item.points.forEach((pt, idx) => {
@@ -3165,31 +4173,40 @@ function drawLayerGraphic(
             else ctx.lineTo(px, py);
           });
           ctx.closePath();
-          ctx.fill();
+          if (hasFill) ctx.fill();
           if (item.stroke) ctx.stroke();
         }
+        ctx.restore();
       }
       break;
     }
   }
 }
 
-export function renderSceneFrame(
+function renderSingleShot(
   ctx: CanvasRenderingContext2D,
-  scene: AnimationScene,
+  shot: StoryShot,
   normalizedTime: number,
   width: number,
   height: number,
-  selectedLayerId?: string | null
+  selectedLayerId: string | null | undefined,
+  isSpeaking: boolean,
+  speechClock: number
 ) {
   const t = Math.min(1, Math.max(0, normalizedTime));
-  const elapsed = t * scene.duration;
+  const duration = Math.max(1, shot.duration || 4);
+  const elapsed = t * duration;
+
+  const shotAsScene = {
+    environment: shot.environment,
+    camera: shot.camera,
+    layers: shot.layers,
+    duration,
+  } as AnimationScene;
 
   ctx.save();
-  ctx.clearRect(0, 0, width, height);
 
-  // Camera transform
-  const cam = scene.camera;
+  const cam = shot.camera;
   const zoom = lerp(cam.zoomStart, cam.zoomEnd, applyEasing(t, 'easeInOut'));
   const panX = lerp(cam.panXStart, cam.panXEnd, applyEasing(t, 'easeInOut'));
   const panY = lerp(cam.panYStart, cam.panYEnd, applyEasing(t, 'easeInOut'));
@@ -3200,26 +4217,57 @@ export function renderSceneFrame(
   ctx.scale(zoom, zoom);
   ctx.translate(-width / 2 - (panX / 100) * width, -height / 2 - (panY / 100) * height);
 
-  // Background & Ground
-  drawEnvironment(ctx, scene, width, height, elapsed);
+  drawEnvironment(ctx, shotAsScene, width, height, elapsed);
 
-  // Sort layers by zIndex
-  const sortedLayers = [...scene.layers]
+  const sortedLayers = [...shot.layers]
     .filter((l) => l.visible)
     .sort((a, b) => a.zIndex - b.zIndex);
 
   const minDim = Math.min(width, height);
+  let assignedSpeaker = false;
 
   for (const layer of sortedLayers) {
-    const state = evaluateLayerState(layer, t, scene.duration);
+    const state = evaluateLayerState(layer, t, duration);
     if (state.opacity <= 0.01) continue;
 
-    // Motion trail behind the object
-    drawTrailEffect(ctx, layer, t, scene.duration, width, height);
+    if (
+      isSpeaking &&
+      !assignedSpeaker &&
+      (layer.kind === 'character_human' || layer.kind === 'animal')
+    ) {
+      state.isSpeaking = true;
+      state.speechClock = speechClock;
+      assignedSpeaker = true;
+    }
+
+    drawTrailEffect(ctx, layer, t, duration, width, height);
 
     const px = (state.x / 100) * width;
     const py = (state.y / 100) * height;
     const radius = (layer.size / 100) * minDim * 0.6;
+
+    // Grounded elliptical shadow beneath characters, animals, vehicles & props
+    const hasGroundShadow =
+      ['character_human', 'animal', 'car', 'bus', 'train', 'bicycle', 'robot', 'bucket', 'container', 'chair', 'table', 'bed', 'sofa', 'bench'].includes(layer.kind) &&
+      layer.props.style !== 'lab_clean' &&
+      layer.props.pose !== 'sleeping' &&
+      layer.props.species !== 'bird' &&
+      layer.props.species !== 'butterfly' &&
+      layer.props.species !== 'dragon' &&
+      layer.props.species !== 'fish';
+
+    if (hasGroundShadow) {
+      const liftRatio = Math.min(1, Math.max(0, -(state.groundOffsetY ?? 0) / 14));
+      const shadowScale = (1 - liftRatio * 0.45) * Math.max(0.4, state.scaleX);
+      const baseY = ((state.y - (state.groundOffsetY ?? 0)) / 100) * height + radius * (layer.kind === 'car' || layer.kind === 'bus' || layer.kind === 'train' ? 0.62 : 0.88);
+      ctx.save();
+      ctx.globalAlpha = state.opacity * (0.28 - liftRatio * 0.14);
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.ellipse(px, baseY, radius * 0.56 * shadowScale, radius * 0.13 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.globalAlpha = state.opacity;
@@ -3229,7 +4277,6 @@ export function renderSceneFrame(
 
     drawLayerGraphic(ctx, layer, radius, state);
 
-    // Selection reticle in studio mode
     if (selectedLayerId && selectedLayerId === layer.id) {
       ctx.save();
       ctx.scale(layer.flipX ? -1 : 1, 1);
@@ -3244,14 +4291,227 @@ export function renderSceneFrame(
     ctx.restore();
   }
 
-  // Foreground atmosphere particles
-  drawAtmosphere(ctx, scene, width, height, elapsed);
+  drawAtmosphere(ctx, shotAsScene, width, height, elapsed);
+  ctx.restore();
+}
+
+function applyVisualStyleOverlay(
+  ctx: CanvasRenderingContext2D,
+  style: VisualStyle | undefined,
+  width: number,
+  height: number
+) {
+  if (!style || style === 'cartoon') return;
+
+  ctx.save();
+  if (style === 'anime') {
+    const bloom = ctx.createRadialGradient(width * 0.5, height * 0.28, 10, width * 0.5, height * 0.5, width * 0.75);
+    bloom.addColorStop(0, 'rgba(253, 186, 116, 0.14)');
+    bloom.addColorStop(1, 'rgba(76, 29, 149, 0.18)');
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, width, height);
+  } else if (style === 'neon') {
+    const glow = ctx.createLinearGradient(0, 0, width, height);
+    glow.addColorStop(0, 'rgba(236, 72, 153, 0.14)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0.16)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  } else if (style === 'vintage') {
+    ctx.fillStyle = 'rgba(180, 120, 45, 0.22)';
+    ctx.fillRect(0, 0, width, height);
+  } else if (style === 'storybook') {
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.12)';
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = Math.max(8, Math.round(Math.min(width, height) * 0.02));
+    ctx.strokeRect(0, 0, width, height);
+  }
+
+  // Vignette for cinematic, vintage, neon, anime
+  if (style === 'cinematic' || style === 'vintage' || style === 'neon') {
+    const vig = ctx.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.3,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, style === 'cinematic' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.3)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Widescreen letterbox bars for cinematic style
+  if (style === 'cinematic') {
+    const barH = Math.round(height * 0.085);
+    ctx.fillStyle = '#05070B';
+    ctx.fillRect(0, 0, width, barH);
+    ctx.fillRect(0, height - barH, width, barH);
+  }
+  ctx.restore();
+}
+
+function renderTitleHookOverlay(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  totalElapsedSec: number,
+  width: number,
+  height: number
+) {
+  if (!title.trim() || totalElapsedSec > 2.2) return;
+  const alpha =
+    totalElapsedSec < 0.35
+      ? totalElapsedSec / 0.35
+      : totalElapsedSec > 1.7
+        ? Math.max(0, 1 - (totalElapsedSec - 1.7) / 0.5)
+        : 1;
+  if (alpha <= 0.02) return;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const fontSize = Math.max(18, Math.round(Math.min(width, height) * 0.052));
+  ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", Inter, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const displayTitle = title.trim().slice(0, 36);
+  const textW = ctx.measureText(displayTitle).width;
+  const boxW = Math.min(width * 0.88, textW + fontSize * 1.6);
+  const boxH = fontSize * 1.9;
+  const bx = (width - boxW) / 2;
+  const by = height * 0.14;
+
+  ctx.fillStyle = 'rgba(11, 13, 18, 0.72)';
+  ctx.strokeStyle = 'rgba(255, 90, 54, 0.85)';
+  ctx.lineWidth = 2;
+  drawRoundedRect(ctx, bx, by, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(displayTitle, width / 2, by + boxH / 2);
+  ctx.restore();
+}
+
+export function renderSceneFrame(
+  ctx: CanvasRenderingContext2D,
+  scene: AnimationScene,
+  normalizedTime: number,
+  width: number,
+  height: number,
+  selectedLayerId?: string | null
+) {
+  const frame = resolveStoryboardFrame(scene, normalizedTime);
+  const activeVoice = frame.currShot.voiceover ?? scene.voiceover;
+  const activeSubtitle = getActiveSubtitleText(activeVoice, frame.currElapsedSec);
+  const isSpeaking = Boolean(
+    activeVoice?.enabled && activeVoice.text.trim() && activeSubtitle !== null
+  );
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  if (frame.prevShot && frame.transitionType !== 'cut' && frame.transitionProgress < 1) {
+    const p = applyEasing(frame.transitionProgress, 'easeInOut');
+    if (frame.transitionType === 'slide') {
+      ctx.save();
+      ctx.translate(-width * p, 0);
+      renderSingleShot(ctx, frame.prevShot, frame.prevLocalT, width, height, null, false, 0);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(width * (1 - p), 0);
+      renderSingleShot(
+        ctx,
+        frame.currShot,
+        frame.currLocalT,
+        width,
+        height,
+        selectedLayerId,
+        isSpeaking,
+        frame.currElapsedSec
+      );
+      ctx.restore();
+    } else if (frame.transitionType === 'wipe') {
+      renderSingleShot(ctx, frame.prevShot, frame.prevLocalT, width, height, null, false, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width * p, height);
+      ctx.clip();
+      renderSingleShot(
+        ctx,
+        frame.currShot,
+        frame.currLocalT,
+        width,
+        height,
+        selectedLayerId,
+        isSpeaking,
+        frame.currElapsedSec
+      );
+      ctx.restore();
+    } else if (frame.transitionType === 'zoom') {
+      renderSingleShot(ctx, frame.prevShot, frame.prevLocalT, width, height, null, false, 0);
+      ctx.save();
+      ctx.globalAlpha = p;
+      const scale = 1.18 - 0.18 * p;
+      ctx.translate(width / 2, height / 2);
+      ctx.scale(scale, scale);
+      ctx.translate(-width / 2, -height / 2);
+      renderSingleShot(
+        ctx,
+        frame.currShot,
+        frame.currLocalT,
+        width,
+        height,
+        selectedLayerId,
+        isSpeaking,
+        frame.currElapsedSec
+      );
+      ctx.restore();
+    } else {
+      // Crossfade
+      renderSingleShot(ctx, frame.prevShot, frame.prevLocalT, width, height, null, false, 0);
+      ctx.save();
+      ctx.globalAlpha = p;
+      renderSingleShot(
+        ctx,
+        frame.currShot,
+        frame.currLocalT,
+        width,
+        height,
+        selectedLayerId,
+        isSpeaking,
+        frame.currElapsedSec
+      );
+      ctx.restore();
+    }
+  } else {
+    renderSingleShot(
+      ctx,
+      frame.currShot,
+      frame.currLocalT,
+      width,
+      height,
+      selectedLayerId,
+      isSpeaking,
+      frame.currElapsedSec
+    );
+  }
 
   ctx.restore();
 
+  // Visual style color grading & cinema framing
+  applyVisualStyleOverlay(ctx, scene.visualStyle, width, height);
+
+  // Optional title hook banner at opening seconds
+  if (scene.showTitleHook) {
+    renderTitleHookOverlay(ctx, scene.title, frame.totalElapsedSec, width, height);
+  }
+
   // Screen-space emotional voiceover subtitles (crisp in studio & exported video)
-  const subtitle = getActiveSubtitleText(scene.voiceover, elapsed);
-  if (subtitle) {
+  if (activeSubtitle) {
     ctx.save();
     const fontSize = Math.max(15, Math.round(Math.min(width, height) * 0.036));
     ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
@@ -3259,7 +4519,7 @@ export function renderSceneFrame(
     ctx.textBaseline = 'middle';
 
     const maxTextW = width * 0.82;
-    const words = subtitle.split(' ');
+    const words = activeSubtitle.split(' ');
     const lines: string[] = [];
     let currentLine = '';
     for (const word of words) {
@@ -3280,7 +4540,8 @@ export function renderSceneFrame(
     const boxW = Math.min(width * 0.9, longestLineW + padX * 2);
     const boxH = lines.length * lineHeight + padY * 2;
     const boxX = (width - boxW) / 2;
-    const boxY = height - boxH - Math.max(18, height * 0.045);
+    const barOffset = scene.visualStyle === 'cinematic' ? height * 0.095 : Math.max(18, height * 0.045);
+    const boxY = height - boxH - barOffset;
 
     ctx.fillStyle = 'rgba(11, 13, 18, 0.78)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';

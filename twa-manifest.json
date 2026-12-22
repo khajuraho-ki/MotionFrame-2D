@@ -1,0 +1,42 @@
+{
+  "packageId": "app.motionframe.studio",
+  "host": "ais-pre-vmb4raz636sefeyu3nwvmj-1001743959113.asia-southeast1.run.app",
+  "name": "MotionFrame",
+  "launcherName": "MotionFrame",
+  "display": "standalone",
+  "themeColor": "#0B0D12",
+  "navigationColor": "#0B0D12",
+  "navigationColorDark": "#0B0D12",
+  "navigationDividerColor": "#0B0D12",
+  "navigationDividerColorDark": "#0B0D12",
+  "backgroundColor": "#0B0D12",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-vmb4raz636sefeyu3nwvmj-1001743959113.asia-southeast1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-vmb4raz636sefeyu3nwvmj-1001743959113.asia-southeast1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "motionframe"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-vmb4raz636sefeyu3nwvmj-1001743959113.asia-southeast1.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-vmb4raz636sefeyu3nwvmj-1001743959113.asia-southeast1.run.app/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

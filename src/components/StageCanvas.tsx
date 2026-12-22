@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AnimationScene } from '../types/animation';
 import { evaluateLayerState, renderSceneFrame } from '../engine/renderer2d';
+import { resolveStoryboardFrame } from '../engine/storyboard';
 
 interface StageCanvasProps {
   scene: AnimationScene;
@@ -69,12 +70,13 @@ export function StageCanvas({
     const clickX = ((e.clientX - rect.left) / rect.width) * 100;
     const clickY = ((e.clientY - rect.top) / rect.height) * 100;
 
-    const sorted = [...scene.layers]
+    const frame = resolveStoryboardFrame(scene, normalizedTime);
+    const sorted = [...frame.currShot.layers]
       .filter((l) => l.visible)
       .sort((a, b) => b.zIndex - a.zIndex);
 
     for (const layer of sorted) {
-      const state = evaluateLayerState(layer, normalizedTime, scene.duration);
+      const state = evaluateLayerState(layer, frame.currLocalT, frame.currShot.duration);
       const hitRadius = Math.max(8, layer.size * 0.75);
       const dx = Math.abs(clickX - state.x);
       const dy = Math.abs(clickY - state.y);

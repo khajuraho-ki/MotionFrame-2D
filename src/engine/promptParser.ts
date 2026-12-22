@@ -1,19 +1,325 @@
-import { validateAndRepairScene } from './sceneValidator';
 import type {
   AnimationScene,
   AspectRatio,
   AtmosphereEffect,
+  BgmMood,
+  CustomShapePrimitive,
   GroundStyle,
   IdleActionType,
   Keyframe,
   LayerKind,
+  ResearchedConcept,
+  ResearchedScenePlan,
   SceneEnvironment,
   SceneLayer,
+  ShotTransition,
+  StoryShot,
   TrailEffectType,
+  VisualStyle,
+  VoiceTrackConfig,
 } from '../types/animation';
+import { DEFAULT_VOICE_CONFIG, detectVoiceEmotion } from './voiceEngine';
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const DEVANAGARI_TO_HINGLISH: Array<[RegExp, string]> = [
+  [/लड़का|लडका/g, 'ladka'],
+  [/लड़की|लडकी/g, 'ladki'],
+  [/आदमी|आदमीं/g, 'aadmi'],
+  [/औरत|महिला/g, 'aurat'],
+  [/बच्चा|बच्चे/g, 'bacha'],
+  [/सुबह/g, 'subah'],
+  [/शाम/g, 'shaam'],
+  [/रात/g, 'raat'],
+  [/बारिश|बरसात/g, 'baarish'],
+  [/बर्फ/g, 'snow'],
+  [/स्कूल|विद्यालय/g, 'school'],
+  [/अस्पताल|हॉस्पिटल/g, 'hospital'],
+  [/घर|मकान/g, 'ghar'],
+  [/पार्क|बगीचा/g, 'park'],
+  [/जंगल|वन/g, 'jungle'],
+  [/समुद्र|सागर/g, 'ocean'],
+  [/रेगिस्तान/g, 'desert'],
+  [/पहाड़|पर्वत/g, 'mountain'],
+  [/आसमान|आकाश/g, 'sky'],
+  [/शहर/g, 'city'],
+  [/गाँव|गांव/g, 'village'],
+  [/ताजमहल|ताज महल/g, 'taj mahal'],
+  [/डायनासोर/g, 'dinosaur'],
+  [/मोर/g, 'peacock'],
+  [/शेर/g, 'lion'],
+  [/हाथी/g, 'elephant'],
+  [/कुत्ता/g, 'dog'],
+  [/बिल्ली/g, 'cat'],
+  [/चिड़िया|पक्षी/g, 'bird'],
+  [/मछली/g, 'fish'],
+  [/बंदर/g, 'monkey'],
+  [/सांप/g, 'snake'],
+  [/खरगोश/g, 'rabbit'],
+  [/भूत/g, 'ghost'],
+  [/रोबोट/g, 'robot'],
+  [/रॉकेट/g, 'rocket'],
+  [/गाड़ी|कार/g, 'car'],
+  [/बस/g, 'bus'],
+  [/ट्रेन|रेल/g, 'train'],
+  [/साइकिल/g, 'bicycle'],
+  [/नाव|जहाज/g, 'boat'],
+  [/हवाई जहाज|विमान/g, 'airplane'],
+  [/पेड़|वृक्ष/g, 'tree'],
+  [/फूल/g, 'flower'],
+  [/चाँद|चांद|चंद्रमा/g, 'moon'],
+  [/सूरज|सूर्य/g, 'sun'],
+  [/तारे|सितारे/g, 'stars'],
+  [/आग/g, 'fire'],
+  [/पानी|जल/g, 'water'],
+  [/बाल्टी/g, 'bucket'],
+  [/आंसू|आँसू/g, 'aansu'],
+  [/कुर्सी/g, 'chair'],
+  [/बिस्तर|पलंग/g, 'bed'],
+  [/सोफा/g, 'sofa'],
+  [/मेज|मेज़|टेबल|काउंटर/g, 'table'],
+  [/पैथोलॉजी|पैथोलोजी/g, 'pathology'],
+  [/प्रयोगशाला|लैब/g, 'lab'],
+  [/क्लीनिक|क्लिनिक|चिकित्सालय/g, 'clinic'],
+  [/माइक्रोस्कोप|सूक्ष्मदर्शी/g, 'microscope'],
+  [/टेस्ट\s*ट्यूब|परखनली/g, 'test tube'],
+  [/डिजिटल/g, 'digital'],
+  [/रिपोर्ट/g, 'report'],
+  [/मॉनिटर|स्क्रीन/g, 'monitor'],
+  [/कंप्यूटर|लैपटॉप/g, 'computer'],
+  [/डॉक्टर|चिकित्सक/g, 'doctor'],
+  [/नर्स/g, 'nurse'],
+  [/मरीज|मरीज़|रोगी/g, 'patient'],
+  [/खून|रक्त/g, 'blood'],
+  [/सैंपल|नमूना|नमूने/g, 'sample'],
+  [/सिरिंज|सुई|इंजेक्शन/g, 'syringe'],
+  [/दवा|दवाई|मेडिसिन/g, 'medicine'],
+  [/यूनिफ़ॉर्म|यूनिफॉर्म|वर्दी/g, 'uniform'],
+  [/किट/g, 'kit'],
+  [/बैग/g, 'bag'],
+  [/टेक्नीशियन|कर्मचारी|स्टाफ/g, 'technician'],
+  [/ग्लव्स|दस्ताने/g, 'gloves'],
+  [/मास्क/g, 'mask'],
+  [/आकर|आके|पहुंचकर|पहुँचकर/g, 'coming'],
+  [/सुरक्षित/g, 'safe'],
+  [/आरामदायक/g, 'comfortable'],
+  [/तरीके|तरीका/g, 'manner'],
+  [/लेते\s*हुए|लेती\s*हुई|लेते|लेती/g, 'collecting'],
+  [/जांच|जाँच|चेकअप/g, 'checkup'],
+  [/आधुनिक|मॉडर्न/g, 'modern'],
+  [/साफ़-सुथरी|साफ़-सुथरा|साफ-सुथरी|साफ-सुथरा|साफ़|साफ/g, 'clean'],
+  [/विज़ुअल|विजुअल|दृश्य/g, 'visual'],
+  [/पास|नज़दीक|नजदीक/g, 'near'],
+  [/मशीन|उपकरण/g, 'machine'],
+  [/ऑफिस|दफ्तर|कार्यालय/g, 'office'],
+  [/सिक्योरिटी\s*गार्ड|चौकीदार/g, 'security guard'],
+  [/सिक्योरिटी/g, 'security'],
+  [/गार्ड/g, 'guard'],
+  [/रुपये|रुपए|रुपया/g, 'rupees'],
+  [/पैसे|पैसा/g, 'money'],
+  [/सैलरी|तनख्वाह|वेतन/g, 'salary'],
+  [/मासिक/g, 'monthly'],
+  [/नौकरी|काम/g, 'job'],
+  [/रसोई|किचन/g, 'kitchen'],
+  [/दुकानदार/g, 'shopkeeper'],
+  [/दुकान/g, 'shop'],
+  [/बाज़ार|बाजार/g, 'market'],
+  [/शिक्षक|अध्यापक|टीचर|गुरुजी/g, 'teacher'],
+  [/छात्र|विद्यार्थी|स्टूडेंट/g, 'student'],
+  [/किसान/g, 'farmer'],
+  [/ड्राइवर|चालक/g, 'driver'],
+  [/मजदूर|कारीगर|मिस्त्री/g, 'worker'],
+  [/इंजीनियर/g, 'engineer'],
+  [/मैकेनिक/g, 'mechanic'],
+  [/वकील/g, 'lawyer'],
+  [/मैनेजर|बॉस/g, 'manager'],
+  [/डिलीवरी/g, 'delivery'],
+  [/रसोइया|बावर्ची|हलवाई|शेफ/g, 'chef'],
+  [/पायलट/g, 'pilot'],
+  [/वैज्ञानिक/g, 'scientist'],
+  [/पत्रकार|रिपोर्टर/g, 'reporter'],
+  [/चित्रकार|पेंटर/g, 'painter'],
+  [/सैनिक|फौजी/g, 'soldier'],
+  [/पुलिस/g, 'police'],
+  [/गायक/g, 'singer'],
+  [/खिलाड़ी/g, 'player'],
+  [/डाकिया/g, 'postman'],
+  [/वेटर/g, 'waiter'],
+  [/बैंकर/g, 'banker'],
+  [/खेत/g, 'farm'],
+  [/फैक्ट्री|कारखाना/g, 'factory'],
+  [/बैंक/g, 'bank'],
+  [/रेलवे\s*स्टेशन|स्टेशन/g, 'station'],
+  [/एयरपोर्ट|हवाई\s*अड्डा/g, 'airport'],
+  [/रेस्टोरेंट|होटल|ढाबा|कैफे/g, 'restaurant'],
+  [/मंदिर/g, 'temple'],
+  [/मस्जिद/g, 'mosque'],
+  [/गुरुद्वारा/g, 'gurudwara'],
+  [/चर्च/g, 'church'],
+  [/क्लासरूम|कक्षा/g, 'classroom'],
+  [/ब्लैकबोर्ड/g, 'blackboard'],
+  [/व्हाइटबोर्ड/g, 'whiteboard'],
+  [/जिम/g, 'gym'],
+  [/सड़क|रास्ता/g, 'road'],
+  [/गली/g, 'street'],
+  [/नदी/g, 'river'],
+  [/तालाब|झील/g, 'lake'],
+  [/गेट|दरवाज़ा|दरवाजा/g, 'gate'],
+  [/मेहनत/g, 'hard work'],
+  [/काम\s*करता|काम\s*करती|काम\s*करते|काम\s*कर\s*रहा|काम\s*कर\s*रही/g, 'working'],
+  [/पढ़ा\s*रहा|पढ़ा\s*रही|पढ़ाता|पढ़ाती|पढ़ाते/g, 'teaching'],
+  [/पढ़\s*रहा|पढ़\s*रही|पढ़ता|पढ़ती|पढ़ते/g, 'studying'],
+  [/खाना\s*बना\s*रहा|खाना\s*बना\s*रही|पका\s*रहा|पका\s*रही/g, 'cooking'],
+  [/चला\s*रहा|चला\s*रही|चलाता|चलाती/g, 'driving'],
+  [/बेच\s*रहा|बेच\s*रही|खरीद\s*रहा|खरीद\s*रही/g, 'selling'],
+  [/गा\s*रहा|गा\s*रही|गाता|गाती/g, 'singing'],
+  [/खुश|प्रसन्न/g, 'happy'],
+  [/उदास|दुखी/g, 'sad'],
+  [/गुस्सा|क्रोधित/g, 'angry'],
+  [/डरा|डरी|भयभीत/g, 'scared'],
+  [/थका|थकी/g, 'tired'],
+  [/हैरान|आश्चर्यचकित/g, 'surprised'],
+  [/मदद/g, 'help'],
+  [/जीत|जीता|जीती/g, 'win'],
+  [/हार|हारा|हारी/g, 'lose'],
+  [/दोपहर/g, 'afternoon'],
+  [/दोस्त|मित्र/g, 'friend'],
+  [/परिवार/g, 'family'],
+  [/माँ|माता/g, 'mom'],
+  [/पिता|पापा/g, 'dad'],
+  [/भाई/g, 'brother'],
+  [/बहन/g, 'sister'],
+  [/चाय/g, 'tea'],
+  [/कॉफी/g, 'coffee'],
+  [/फोन|मोबाइल/g, 'phone'],
+  [/खाना|भोजन/g, 'food'],
+  [/किताब|पुस्तक/g, 'book'],
+  [/लैंप|बल्ब/g, 'lamp'],
+  [/पंखा/g, 'fan'],
+  [/घड़ी/g, 'clock'],
+  [/दौड़ रहा|दौड़ रही|भाग रहा|भाग रही/g, 'running'],
+  [/चल रहा|चल रही|चला|चले/g, 'walking'],
+  [/खेल रहा|खेल रही|खेलता|खेलती/g, 'khelta'],
+  [/उड़ रहा|उड़ रही/g, 'flying'],
+  [/कूद रहा|कूद रही|उछल/g, 'jumping'],
+  [/रो रहा|रो रही/g, 'ro raha'],
+  [/हंस रहा|हँस रहा|हंस/g, 'laughing'],
+  [/नाच रहा|नाच रही/g, 'dancing'],
+  [/बैठा|बैठी/g, 'baitha'],
+  [/खड़ा|खड़ी/g, 'khada'],
+  [/सो रहा|सो रही/g, 'sleeping'],
+  [/दिखता|दिखाई देता|नज़र आता/g, 'dikhta'],
+  [/बाहर निकलता|बाहर आ/g, 'bahar nikal'],
+  [/अंदर जाता|अंदर जा/g, 'andar jata'],
+  [/फिर|उसके बाद/g, 'fir'],
+  [/और/g, 'aur'],
+  [/में/g, 'me'],
+  [/से/g, 'se'],
+  [/पर/g, 'par'],
+  [/देखने|देखकर|देख/g, 'dekh'],
+];
+
+interface NamedHero {
+  displayName: string;
+  gender: 'male' | 'female';
+  matched: string;
+}
+
+const NAMED_CHARACTER_MAP: Array<[string[], string, 'male' | 'female']> = [
+  [['रोहित', 'rohit'], 'Rohit', 'male'],
+  [['राहुल', 'rahul'], 'Rahul', 'male'],
+  [['अमित', 'amit'], 'Amit', 'male'],
+  [['रोहन', 'rohan'], 'Rohan', 'male'],
+  [['मोहित', 'mohit'], 'Mohit', 'male'],
+  [['सुमित', 'sumit'], 'Sumit', 'male'],
+  [['अजय', 'ajay'], 'Ajay', 'male'],
+  [['विजय', 'vijay'], 'Vijay', 'male'],
+  [['रमेश', 'ramesh'], 'Ramesh', 'male'],
+  [['सुरेश', 'suresh'], 'Suresh', 'male'],
+  [['महेश', 'mahesh'], 'Mahesh', 'male'],
+  [['दिनेश', 'dinesh'], 'Dinesh', 'male'],
+  [['राकेश', 'rakesh'], 'Rakesh', 'male'],
+  [['मनोज', 'manoj'], 'Manoj', 'male'],
+  [['विकास', 'vikas'], 'Vikas', 'male'],
+  [['अंकित', 'ankit'], 'Ankit', 'male'],
+  [['दीपक', 'deepak'], 'Deepak', 'male'],
+  [['आकाश', 'aakash', 'akash'], 'Aakash', 'male'],
+  [['अर्जुन', 'arjun'], 'Arjun', 'male'],
+  [['कबीर', 'kabir'], 'Kabir', 'male'],
+  [['आर्यन', 'aryan'], 'Aryan', 'male'],
+  [['आरव', 'aarav'], 'Aarav', 'male'],
+  [['विक्रम', 'vikram'], 'Vikram', 'male'],
+  [['राज', 'raj'], 'Raj', 'male'],
+  [['सोनू', 'sonu'], 'Sonu', 'male'],
+  [['मोनू', 'monu'], 'Monu', 'male'],
+  [['गोलू', 'golu'], 'Golu', 'male'],
+  [['चिंटू', 'chintu'], 'Chintu', 'male'],
+  [['रवि', 'ravi'], 'Ravi', 'male'],
+  [['संदीप', 'sandeep'], 'Sandeep', 'male'],
+  [['john'], 'John', 'male'],
+  [['alex'], 'Alex', 'male'],
+  [['sam'], 'Sam', 'male'],
+  [['mike'], 'Mike', 'male'],
+  [['david'], 'David', 'male'],
+  [['प्रिया', 'priya'], 'Priya', 'female'],
+  [['नेहा', 'neha'], 'Neha', 'female'],
+  [['पूजा', 'pooja'], 'Pooja', 'female'],
+  [['सीता', 'sita'], 'Sita', 'female'],
+  [['गीता', 'gita'], 'Gita', 'female'],
+  [['रीता', 'rita'], 'Rita', 'female'],
+  [['अंजलि', 'anjali'], 'Anjali', 'female'],
+  [['कविता', 'kavita'], 'Kavita', 'female'],
+  [['संगीता', 'sangeeta'], 'Sangeeta', 'female'],
+  [['मीना', 'meena'], 'Meena', 'female'],
+  [['रीना', 'reena'], 'Reena', 'female'],
+  [['राधा', 'radha'], 'Radha', 'female'],
+  [['काजल', 'kajal'], 'Kajal', 'female'],
+  [['स्नेहा', 'sneha'], 'Sneha', 'female'],
+  [['दिव्या', 'divya'], 'Divya', 'female'],
+  [['खुशी', 'khushi'], 'Khushi', 'female'],
+  [['राधिका', 'radhika'], 'Radhika', 'female'],
+  [['पिंकी', 'pinki'], 'Pinki', 'female'],
+  [['sarah'], 'Sarah', 'female'],
+  [['maya'], 'Maya', 'female'],
+  [['emma'], 'Emma', 'female'],
+  [['lisa'], 'Lisa', 'female'],
+];
+
+function detectNamedCharacter(raw: string): NamedHero | null {
+  for (const [aliases, displayName, gender] of NAMED_CHARACTER_MAP) {
+    for (const alias of aliases) {
+      if (hasAny(raw, [alias])) {
+        return { displayName, gender, matched: alias };
+      }
+    }
+  }
+  return null;
+}
+
+function extractStoryStatCallout(raw: string): string | null {
+  // Match explicit currency/salary amounts like "9,000 रुपये की मासिक", "₹15,000/month", "$500 per month"
+  const inrMatch = raw.match(/(?:₹|Rs\.?\s*)?([\d,]{2,9})\s*(?:रुपये|रुपए|रुपया|rupees?|rs\.?|inr)/i);
+  if (inrMatch?.[1]) {
+    const isMonthly = /मासिक|महीने|monthly|per month|\/mo/i.test(raw);
+    return isMonthly ? `₹${inrMatch[1]} / महीना` : `₹${inrMatch[1]}`;
+  }
+  const symMatch = raw.match(/(₹\s*[\d,]{2,9}|\$\s*[\d,]{2,9})/);
+  if (symMatch?.[1]) {
+    const isMonthly = /मासिक|महीने|monthly|per month|\/mo/i.test(raw);
+    return isMonthly ? `${symMatch[1].replace(/\s+/g, '')} / mo` : symMatch[1].replace(/\s+/g, '');
+  }
+  return null;
+}
+
+function normalizePromptText(raw: string): string {
+  if (!/[\u0900-\u097F]/.test(raw)) return raw;
+  let normalized = raw;
+  for (const [pattern, replacement] of DEVANAGARI_TO_HINGLISH) {
+    normalized = normalized.replace(pattern, ` ${replacement} `);
+  }
+  return normalized.replace(/\s+/g, ' ').trim();
 }
 
 function hasAny(text: string, words: string[]): boolean {
@@ -21,7 +327,7 @@ function hasAny(text: string, words: string[]): boolean {
     const escaped = escapeRegExp(w.trim());
     if (!escaped) return false;
     // Word-boundary match prevents false positives like "train" matching "rain" or "walking" matching "king"
-    const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+    const re = new RegExp(`(?:^|[^a-z0-9\\u0900-\\u097F])${escaped}(?:$|[^a-z0-9\\u0900-\\u097F])`, 'i');
     return re.test(text);
   });
 }
@@ -124,17 +430,11 @@ const CITY_PLACE_KEYWORDS = [
   'truck',
   'traffic',
   'neon',
-  'security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'main gate', 'मुख्य गेट', 'गेट', 'entrance', 'प्रवेश द्वार', 'guard booth', 'security cabin', 'security office', 'चौकी', 'सुरक्षा चौकी', 'गार्ड रूम',
 ];
 
 const INDOOR_ROOM_KEYWORDS = [
   'chair',
   'kursi',
-  'home',
-  'ghar',
-  'घर',
-  'घर पर',
-  'घर में',
   'table',
   'mez',
   'desk',
@@ -161,6 +461,16 @@ const INDOOR_ROOM_KEYWORDS = [
   'checkup',
   'blood sample',
   'sample collect',
+  'collecting sample',
+  'collecting samples',
+  'sample',
+  'samples',
+  'home visit',
+  'home collection',
+  'medical kit',
+  'sample kit',
+  'test kit',
+  'uniform',
   'bucket',
   'balti',
   'baalti',
@@ -174,20 +484,18 @@ const INDOOR_ROOM_KEYWORDS = [
   'indoor',
   'inside room',
   'ghar me',
-  'ghar par',
-  'घर',
-  'घर पर',
-  'घर में',
+  'clinic',
   'pathology',
-  'लैब',
-  'pathology lab',
-  'pathology laboratory',
+  'lab',
+  'laboratory',
   'microscope',
-  'माइक्रोस्कोप',
-  'पैथोलॉजी',
-  'प्रयोगशाला',
-  'जांच केंद्र',
-  'जाँच केंद्र',
+  'test tube',
+  'testtube',
+  'digital report',
+  'diagnostics',
+  'medical lab',
+  'kitchen',
+  'office',
 ];
 
 function detectEnvironment(
@@ -198,7 +506,7 @@ function detectEnvironment(
   const isNight = hasAny(text, ['night', 'raat', 'midnight', 'dark', 'moon', 'chand', 'jugnu', 'firefly', 'fireflies', 'ghost', 'bhoot']);
   const isRain = atmo === 'rain';
 
-  if (hasAny(text, ['space', 'galaxy', 'planet', 'astronaut', 'rocket', 'ufo', 'antariksh', 'grah', 'moon', 'chand', 'अंतरिक्ष', 'चाँद', 'चांद', 'चंद्रमा'])) {
+  if (hasAny(text, ['space', 'galaxy', 'planet', 'astronaut', 'rocket', 'ufo', 'antariksh', 'grah', 'moon', 'chand'])) {
     return {
       skyTop: '#050816',
       skyBottom: '#1E1B4B',
@@ -218,27 +526,38 @@ function detectEnvironment(
     'road', 'sadak', 'street', 'highway', 'traffic', 'car', 'cars', 'gaadi', 'gadi',
     'bus', 'ambulance', 'firetruck', 'fire truck', 'taxi', 'truck', 'park', 'garden', 'jungle', 'forest',
   ]);
+  const hasSecurityDutyOutside =
+    hasAny(text, ['security guard', 'watchman', 'chowkidar', 'guard']) &&
+    !hasAny(text, ['chair', 'kursi', 'sofa', 'bed', 'bistar', 'room', 'kamra']);
   const isIndoorScene =
     !options?.isEntering &&
     !options?.isSteppingOut &&
     !hasOutdoorVehicleOrRoad &&
+    !hasSecurityDutyOutside &&
     !isRain &&
     hasAny(text, INDOOR_ROOM_KEYWORDS);
 
   if (isIndoorScene) {
-    const isMedicalRoom = hasAny(text, [
-      'hospital', 'aspatal', 'haspatal', 'clinic', 'lab', 'laboratory',
-      'pathology', 'pathology lab', 'pathology laboratory', 'microscope', 'माइक्रोस्कोप',
-      'पैथोलॉजी', 'लैब', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र',
-      'blood', 'sample', 'syringe', 'injection', 'doctor', 'nurse', 'patient', 'ward', 'checkup', 'medicine',
-    ]);
+    const isHomeSampleScene =
+      hasAny(text, ['sample', 'samples', 'blood sample', 'sample collect', 'collecting sample', 'collecting samples', 'home collection', 'home visit']) &&
+      hasAny(text, ['home', 'ghar', 'house', 'uniform', 'kit', 'medical kit', 'comfortable', 'comfortably', 'safe', 'safely']) &&
+      !hasAny(text, ['pathology', 'clinic', 'laboratory', 'lab', 'microscope', 'digital report', 'hospital', 'aspatal']);
+    const isMedicalRoom =
+      !isHomeSampleScene &&
+      hasAny(text, [
+        'hospital', 'aspatal', 'haspatal', 'clinic', 'lab', 'laboratory', 'pathology', 'diagnostics',
+        'microscope', 'test tube', 'testtube', 'digital report', 'report',
+        'blood', 'sample', 'syringe', 'injection', 'doctor', 'nurse', 'patient', 'ward', 'checkup', 'medicine',
+      ]);
     const isClassroom = hasAny(text, ['school', 'college', 'classroom', 'blackboard', 'whiteboard', 'teacher', 'student']);
+    const isOfficeRoom = hasAny(text, ['office', 'daftar', 'workspace', 'laptop', 'computer', 'desk', 'bank']);
+    const isKitchenRoom = hasAny(text, ['kitchen', 'rasoi', 'chef', 'cook', 'cooking']);
     if (isMedicalRoom) {
       return {
-        skyTop: isNight ? '#1E293B' : '#E0F2FE',
+        skyTop: isNight ? '#1E293B' : '#EFF6FF',
         skyBottom: isNight ? '#334155' : '#F8FAFC',
         groundStyle: 'floor',
-        groundColor: '#CBD5E1',
+        groundColor: '#E2E8F0',
         groundAccent: '#94A3B8',
         celestialType: 'none',
         celestialX: 80,
@@ -246,6 +565,36 @@ function detectEnvironment(
         celestialColor: '#FDE047',
         atmosphere: atmo || 'none',
         atmosphereIntensity: 0.45,
+      };
+    }
+    if (isHomeSampleScene || isKitchenRoom) {
+      return {
+        skyTop: isNight ? '#1E293B' : '#FFF7ED',
+        skyBottom: isNight ? '#334155' : '#FFEDD5',
+        groundStyle: 'floor',
+        groundColor: '#92400E',
+        groundAccent: '#78350F',
+        celestialType: 'none',
+        celestialX: 80,
+        celestialY: 18,
+        celestialColor: '#FDE047',
+        atmosphere: atmo || 'none',
+        atmosphereIntensity: 0.4,
+      };
+    }
+    if (isOfficeRoom) {
+      return {
+        skyTop: isNight ? '#0F172A' : '#E0F2FE',
+        skyBottom: isNight ? '#1E293B' : '#F1F5F9',
+        groundStyle: 'floor',
+        groundColor: '#475569',
+        groundAccent: '#334155',
+        celestialType: 'none',
+        celestialX: 80,
+        celestialY: 18,
+        celestialColor: '#FDE047',
+        atmosphere: atmo || 'none',
+        atmosphereIntensity: 0.35,
       };
     }
     return {
@@ -260,6 +609,22 @@ function detectEnvironment(
       celestialColor: '#FDE047',
       atmosphere: atmo || 'none',
       atmosphereIntensity: 0.45,
+    };
+  }
+
+  if (hasSecurityDutyOutside) {
+    return {
+      skyTop: isNight ? '#020617' : isRain ? '#1E293B' : '#0EA5E9',
+      skyBottom: isNight ? '#1E293B' : isRain ? '#475569' : '#BAE6FD',
+      groundStyle: 'city',
+      groundColor: '#1E293B',
+      groundAccent: isNight ? '#0F172A' : '#334155',
+      celestialType: isNight ? 'moon' : isRain ? 'none' : 'sun',
+      celestialX: 82,
+      celestialY: 18,
+      celestialColor: isNight ? '#FEF9C3' : '#FDE047',
+      atmosphere: atmo || (isNight ? 'stars' : 'none'),
+      atmosphereIntensity: 0.65,
     };
   }
 
@@ -359,7 +724,23 @@ function detectEnvironment(
     };
   }
 
-  const groundStyle: GroundStyle = hasAny(text, ['park', 'garden', 'bagicha', 'grass', 'ghas', 'jungle', 'forest', 'jangal', 'van', 'meadow', 'farm', 'khet', 'farmer', 'kisan', 'kisaan', 'किसान', 'खेत', 'खेतों'])
+  if (hasAny(text, ['morning', 'subah', 'sunrise', 'dawn', 'savera'])) {
+    return {
+      skyTop: '#0284C7',
+      skyBottom: '#FDE68A',
+      groundStyle: hasAny(text, ['park', 'garden', 'bagicha', 'grass']) ? 'grass' : 'hills',
+      groundColor: '#15803D',
+      groundAccent: '#22C55E',
+      celestialType: 'sun',
+      celestialX: 22,
+      celestialY: 36,
+      celestialColor: '#FDBA74',
+      atmosphere: atmo || 'sparkles',
+      atmosphereIntensity: 0.45,
+    };
+  }
+
+  const groundStyle: GroundStyle = hasAny(text, ['park', 'garden', 'bagicha', 'grass', 'ghas', 'jungle', 'forest', 'jangal', 'van', 'meadow', 'farm', 'khet'])
     ? 'grass'
     : 'hills';
 
@@ -399,12 +780,12 @@ function parseMotionIntent(text: string): MotionIntent {
   let isSpin = false;
   let scaleDelta: number | null = null;
 
-  if (hasAny(text, ['stop', 'ruk', 'ruko', 'ruka', 'freeze', 'still', 'static', 'khada', 'khadi', 'baitha', 'baithi', 'sitting', 'standing', 'aaram', 'aaraam', 'relax', 'relaxing', 'rest', 'resting', 'आराम', 'आराम से'])) {
+  if (hasAny(text, ['stop', 'ruk', 'ruko', 'ruka', 'freeze', 'still', 'static', 'khada', 'khadi', 'baitha', 'baithi', 'sitting', 'standing'])) {
     idleAction = 'none';
-  } else if (hasAny(text, ['jump', 'jumping', 'uchhal', 'uchal', 'kud', 'kood', 'hop', 'leap'])) {
+  } else if (hasAny(text, ['jump', 'jumping', 'uchhal', 'uchhalta', 'uchhalti', 'uchal', 'kud', 'kood', 'koodta', 'koodti', 'hop', 'leap'])) {
     idleAction = 'jump';
     isJumpArc = true;
-  } else if (hasAny(text, ['run', 'running', 'bhag', 'bhaag', 'daud', 'sprint', 'chase', 'chasing'])) {
+  } else if (hasAny(text, ['run', 'running', 'bhag', 'bhaag', 'bhagta', 'bhagti', 'bhagte', 'bhaagta', 'bhaagti', 'daud', 'daudta', 'daudti', 'daudte', 'sprint', 'chase', 'chasing'])) {
     idleAction = 'run';
     trailEffect = 'dust';
   } else if (
@@ -412,12 +793,12 @@ function parseMotionIntent(text: string): MotionIntent {
     (hasAny(text, ['chal']) && !/(?:music|gaana|gana|tv|fan|pankha|baarish|rain|film|video|movie)\s+chal/i.test(text))
   ) {
     idleAction = 'walk';
-  } else if (hasAny(text, ['fly', 'flies', 'flying', 'ud', 'uda', 'udao', 'udna', 'udta', 'udti', 'soar'])) {
+  } else if (hasAny(text, ['fly', 'flies', 'flying', 'ud', 'uda', 'udao', 'udna', 'udta', 'udti', 'udte', 'soar'])) {
     idleAction = 'fly';
     trailEffect = 'sparkles';
-  } else if (hasAny(text, ['float', 'floating', 'tair', 'tairo', 'tairta', 'drift', 'hover'])) {
+  } else if (hasAny(text, ['float', 'floating', 'tair', 'tairo', 'tairta', 'tairti', 'drift', 'hover'])) {
     idleAction = 'float';
-  } else if (hasAny(text, ['bounce', 'bouncing', 'dance', 'dancing', 'nach', 'naach', 'masti', 'play', 'playing', 'khel'])) {
+  } else if (hasAny(text, ['bounce', 'bouncing', 'dance', 'dancing', 'nach', 'naach', 'nachna', 'naachna', 'nachta', 'nachti', 'nachte', 'naachta', 'naachti', 'masti', 'play', 'playing', 'khel', 'khelta', 'khelti', 'khelte', 'khelna'])) {
     idleAction = 'bounce';
   } else if (hasAny(text, ['wave', 'waving', 'hath hila', 'haath hila', 'hello', 'bye'])) {
     idleAction = 'wave';
@@ -496,12 +877,15 @@ function parseMotionIntent(text: string): MotionIntent {
 }
 
 function detectHeldItem(text: string): { item: string; label?: string } | null {
-  if (hasAny(text, ['blood test tube', 'blood tube', 'test tube', 'blood sample', 'sample tube', 'vial', 'testtube', 'रक्त नमूना', 'खून का नमूना', 'सैंपल ट्यूब'])) {
+  if (hasAny(text, ['medical kit', 'sample kit', 'test kit', 'diagnostic kit', 'first aid kit', 'kit'])) {
+    return { item: 'medical_kit' };
+  }
+  if (hasAny(text, ['blood test tube', 'blood tube', 'test tube', 'blood sample', 'vial', 'testtube'])) {
     return { item: 'blood_tube' };
   }
   if (hasAny(text, ['syringe', 'injection', 'vaccine', 'sui'])) return { item: 'syringe' };
   if (hasAny(text, ['bottle', 'botal', 'medicine', 'dawai', 'potion'])) return { item: 'bottle' };
-  if (hasAny(text, ['report', 'medical report', 'रिपोर्ट', 'जाँच रिपोर्ट', 'रिपोर्ट', 'file', 'paper', 'letter', 'chitthi', 'kagaz'])) return { item: 'paper' };
+  if (hasAny(text, ['report', 'medical report', 'file', 'paper', 'letter', 'chitthi', 'kagaz'])) return { item: 'paper' };
   if (hasAny(text, ['book', 'kitab', 'notebook', 'diary'])) return { item: 'book' };
   if (hasAny(text, ['phone', 'mobile', 'smartphone', 'iphone'])) return { item: 'phone' };
   if (hasAny(text, ['laptop', 'computer', 'tablet', 'ipad'])) return { item: 'laptop' };
@@ -509,9 +893,7 @@ function detectHeldItem(text: string): { item: string; label?: string } | null {
   if (hasAny(text, ['money', 'cash', 'paise', 'paisa', 'rupees', 'note', 'dollar'])) return { item: 'money' };
   if (hasAny(text, ['sword', 'talwar', 'katana', 'knife', 'chaku', 'dagger'])) return { item: 'sword' };
   if (hasAny(text, ['shield', 'dhal'])) return { item: 'shield' };
-  if (hasAny(text, ['slingshot', 'gulel', 'गुलेल'])) return { item: 'slingshot' };
-  if (hasAny(text, ['long stick', 'wooden stick', 'lakdi', 'लकड़ी', 'लकड़ी', 'stick', 'lathi'])) return { item: 'stick' };
-  if (hasAny(text, ['wand', 'magic wand', 'chhadi'])) return { item: 'wand' };
+  if (hasAny(text, ['wand', 'magic wand', 'chhadi', 'stick', 'lathi'])) return { item: 'wand' };
   if (hasAny(text, ['torch', 'flashlight', 'mashaal', 'lantern', 'lalten', 'candle', 'mombatti', 'diya'])) return { item: 'torch' };
   if (hasAny(text, ['cup', 'chai', 'tea', 'coffee', 'mug'])) return { item: 'cup' };
   if (hasAny(text, ['ice cream', 'icecream', 'kulfi', 'lollipop'])) return { item: 'ice_cream' };
@@ -539,7 +921,7 @@ function detectHeldItem(text: string): { item: string; label?: string } | null {
 
 function detectHeadAccessory(text: string): string | undefined {
   if (hasAny(text, ['glasses', 'sunglasses', 'chashma', 'goggles', 'specs'])) return 'glasses';
-  if (hasAny(text, ['mask', 'face mask', 'मास्क'])) return 'mask';
+  if (hasAny(text, ['mask', 'face mask'])) return 'mask';
   if (hasAny(text, ['turban', 'pagdi', 'pagri', 'safa'])) return 'turban';
   if (hasAny(text, ['cap', 'topi', 'hat'])) return 'cap';
   return undefined;
@@ -594,7 +976,7 @@ const BUILDING_BLUEPRINTS: BuildingBlueprint[] = [
     accentColor: '#EF4444',
   },
   {
-    keywords: ['house', 'home', 'ghar', 'घर', 'मकान', 'makan', 'makaan', 'villa', 'bungalow', 'hut', 'jhopdi', 'cottage', 'room', 'kamra', 'apartment'],
+    keywords: ['house', 'home', 'ghar', 'makan', 'makaan', 'villa', 'bungalow', 'hut', 'jhopdi', 'cottage', 'room', 'kamra', 'apartment'],
     name: 'Cozy House',
     buildingType: 'house',
     primaryColor: '#FEF3C7',
@@ -641,10 +1023,10 @@ const BUILDING_BLUEPRINTS: BuildingBlueprint[] = [
     accentColor: '#FACC15',
   },
   {
-    keywords: ['pathology lab', 'pathology laboratory', 'pathology', 'पैथोलॉजी लैब', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र', 'factory', 'karkhana', 'warehouse', 'lab', 'laboratory', 'माइक्रोस्कोप'],
-    name: 'Pathology Lab',
+    keywords: ['factory', 'karkhana', 'warehouse', 'lab', 'laboratory'],
+    name: 'Science Lab',
     buildingType: 'tower',
-    signText: 'PATHOLOGY LAB',
+    signText: 'LAB',
     primaryColor: '#475569',
     accentColor: '#FB923C',
   },
@@ -723,57 +1105,12 @@ interface ActorBlueprint {
 }
 
 const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
-  {
-    keywords: ['farmer', 'kisan', 'kisaan', 'किसान', 'कृषक'],
-    kind: 'character_human',
-    name: 'Farmer',
-    size: 23,
-    defaultY: 68,
-    defaultAction: 'walk',
-    props: { style: 'farmer', primaryColor: '#16A34A', secondaryColor: '#78350F', skinColor: '#FDBA74', hairColor: '#451A03', accentColor: '#FACC15', accessory: 'cap', expression: 'focused' },
-  },
-  {
-    keywords: ['scientist', 'vaigyanik', 'वैज्ञानिक', 'researcher'],
-    kind: 'character_human',
-    name: 'Scientist',
-    size: 22,
-    defaultY: 68,
-    defaultAction: 'walk',
-    props: { style: 'doctor', primaryColor: '#F8FAFC', secondaryColor: '#1E293B', skinColor: '#FDBA74', hairColor: '#1E1B4B', accentColor: '#22C55E', accessory: 'glasses', expression: 'focused' },
-  },
-  {
-    keywords: ['astronaut', 'spaceman', 'antariksh yatri', 'अंतरिक्ष यात्री', 'अंतरिक्षयात्री'],
-    kind: 'character_human',
-    name: 'Astronaut',
-    size: 24,
-    defaultY: 53,
-    defaultAction: 'float',
-    props: { style: 'astronaut', primaryColor: '#F8FAFC', secondaryColor: '#94A3B8', skinColor: '#FDBA74', hairColor: '#1E293B', accentColor: '#FF5A36', expression: 'excited' },
-  },
   // Specific human roles first so they override generic "man/boy"
   {
-    keywords: ['security guard', 'security', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान', 'सिक्योरिटी'],
-    kind: 'character_human',
-    name: 'Security Guard',
-    size: 22,
-    defaultY: 69,
-    defaultAction: 'wave',
-    props: {
-      style: 'police',
-      primaryColor: '#1E3A8A',
-      secondaryColor: '#0F172A',
-      skinColor: '#FDBA74',
-      hairColor: '#1E1B4B',
-      accentColor: '#FACC15',
-      accessory: 'cap',
-      expression: 'focused',
-    },
-  },
-  {
-    keywords: ['doctor', 'dr', 'vaidya', 'surgeon', 'nurse', 'physician'],
+    keywords: ['doctor', 'dr', 'vaidya', 'surgeon', 'nurse', 'physician', 'technician', 'phlebotomist', 'lab technician', 'medical staff', 'health worker', 'sample collector'],
     kind: 'character_human',
     name: 'Doctor',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -787,10 +1124,10 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     },
   },
   {
-    keywords: ['police', 'cop', 'inspector', 'daroga', 'sipahi', 'guard', 'soldier', 'army', 'fauji'],
+    keywords: ['security guard', 'police', 'cop', 'inspector', 'daroga', 'sipahi', 'guard', 'watchman', 'chowkidar', 'soldier', 'army', 'fauji'],
     kind: 'character_human',
     name: 'Police Officer',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -807,7 +1144,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['king', 'raja', 'maharaja', 'emperor', 'prince', 'rajkumar'],
     kind: 'character_human',
     name: 'Royal King',
-    size: 22,
+    size: 25,
     defaultY: 68,
     defaultAction: 'walk',
     props: {
@@ -825,7 +1162,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['queen', 'rani', 'maharani', 'princess', 'rajkumari', 'fairy', 'pari'],
     kind: 'character_human',
     name: 'Royal Queen',
-    size: 22,
+    size: 25,
     defaultY: 68,
     defaultAction: 'walk',
     props: {
@@ -843,7 +1180,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['wizard', 'jadugar', 'magician', 'witch', 'tantrik', 'sorcerer', 'mage'],
     kind: 'character_human',
     name: 'Wizard',
-    size: 22,
+    size: 25,
     defaultY: 68,
     defaultAction: 'float',
     props: {
@@ -861,7 +1198,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['wealthy', 'rich', 'ameer', 'amir', 'seth', 'businessman', 'gentleman', 'suit', 'boss', 'sahab'],
     kind: 'character_human',
     name: 'Wealthy Man',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -879,7 +1216,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['ninja', 'samurai', 'fighter', 'warrior', 'superhero', 'hero'],
     kind: 'character_human',
     name: 'Ninja Hero',
-    size: 22,
+    size: 25,
     defaultY: 68,
     defaultAction: 'run',
     props: {
@@ -897,7 +1234,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['astronaut', 'spaceman', 'antariksh'],
     kind: 'character_human',
     name: 'Astronaut',
-    size: 22,
+    size: 25,
     defaultY: 54,
     defaultAction: 'float',
     props: {
@@ -914,7 +1251,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['chef', 'cook', 'bawarchi', 'halwai', 'baker'],
     kind: 'character_human',
     name: 'Chef',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -931,7 +1268,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['farmer', 'kisan', 'kisaan', 'villager'],
     kind: 'character_human',
     name: 'Farmer',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -948,7 +1285,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['old man', 'dada', 'dadi', 'budha', 'buddha', 'grandfather', 'grandpa', 'elder'],
     kind: 'character_human',
     name: 'Elder Man',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -965,7 +1302,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['pirate', 'daku', 'dakoo'],
     kind: 'character_human',
     name: 'Pirate',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -981,7 +1318,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['teacher', 'sir', 'madam', 'professor', 'guru', 'masterji'],
     kind: 'character_human',
     name: 'Teacher',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'wave',
     props: {
@@ -1015,7 +1352,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['cricketer', 'batsman', 'bowler', 'khiladi', 'player'],
     kind: 'character_human',
     name: 'Player',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'run',
     props: {
@@ -1032,7 +1369,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['singer', 'gayak', 'rockstar', 'dancer'],
     kind: 'character_human',
     name: 'Performer',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'bounce',
     props: {
@@ -1049,7 +1386,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['santa', 'santa claus'],
     kind: 'character_human',
     name: 'Santa',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'bounce',
     props: {
@@ -1065,7 +1402,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['angel', 'farishta'],
     kind: 'character_human',
     name: 'Angel',
-    size: 22,
+    size: 25,
     defaultY: 46,
     defaultAction: 'fly',
     props: {
@@ -1083,7 +1420,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     keywords: ['girl', 'girls', 'ladki', 'woman', 'women', 'aurat', 'lady', 'mahila', 'mom', 'maa', 'sister', 'behen', 'beti', 'doll', 'student'],
     kind: 'character_human',
     name: 'Girl',
-    size: 22,
+    size: 25,
     defaultY: 68,
     defaultAction: 'walk',
     props: {
@@ -1098,13 +1435,13 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
   },
   {
     keywords: [
-      'aadmi', 'admi', 'man', 'men', 'boy', 'boys', 'ladka', 'लड़का', 'लड़के', 'लड़कों', 'बच्चा', 'बच्चे', 'kid', 'kids', 'bacha', 'bachcha',
+      'aadmi', 'admi', 'man', 'men', 'boy', 'boys', 'ladka', 'kid', 'kids', 'bacha', 'bachcha',
       'child', 'insan', 'insaan', 'person', 'human', 'bhai', 'beta', 'father', 'papa', 'dad',
-      'uncle', 'chacha', 'dost', 'friend', 'patient', 'mareez', 'mriz', 'मरीज़', 'मरीज', 'मरीज़', 'chor', 'thief', 'driver',
+      'uncle', 'chacha', 'dost', 'friend', 'patient', 'mareez', 'mriz', 'chor', 'thief', 'driver',
     ],
     kind: 'character_human',
     name: 'Man',
-    size: 22,
+    size: 25,
     defaultY: 69,
     defaultAction: 'walk',
     props: {
@@ -1377,7 +1714,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     props: { species: 'dog', primaryColor: '#D97706', secondaryColor: '#FEF3C7', expression: 'excited' },
   },
   {
-    keywords: ['bird', 'birds', 'chidiya', 'चिड़िया', 'चिड़िया', 'पक्षी', 'पंछी', 'पंछिया', 'panchi', 'parrot', 'tota', 'eagle', 'baaz', 'crow', 'kauwa', 'owl', 'ullu', 'pigeon', 'kabutar', 'bee', 'makkhi'],
+    keywords: ['bird', 'birds', 'chidiya', 'panchi', 'parrot', 'tota', 'eagle', 'baaz', 'crow', 'kauwa', 'owl', 'ullu', 'pigeon', 'kabutar', 'bee', 'makkhi'],
     kind: 'animal',
     name: 'Flying Bird',
     size: 13,
@@ -1386,7 +1723,7 @@ const ACTOR_BLUEPRINTS: ActorBlueprint[] = [
     props: { species: 'bird', primaryColor: '#38BDF8', secondaryColor: '#BAE6FD', expression: 'happy' },
   },
   {
-    keywords: ['rabbit', 'bunny', 'khargosh', 'खरगोश', 'ससा', 'mouse', 'chuha', 'squirrel', 'gilahari'],
+    keywords: ['rabbit', 'bunny', 'khargosh', 'mouse', 'chuha', 'squirrel', 'gilahari'],
     kind: 'animal',
     name: 'Bunny',
     size: 15,
@@ -1747,7 +2084,7 @@ function buildTitleFromPrompt(prompt: string): string {
 
 const SITTING_KEYWORDS = [
   'baitha', 'baithi', 'baithe', 'baith', 'baithkar', 'baithke',
-  'sitting', 'sits', 'sat', 'seated', 'aaram', 'aaraam', 'resting', 'relaxing', 'आराम', 'आराम से',
+  'sitting', 'sits', 'sat', 'seated',
 ];
 const SLEEPING_KEYWORDS = [
   'so raha', 'so rahi', 'so rahe', 'sota', 'soti',
@@ -1790,25 +2127,28 @@ function detectExpression(text: string): ExpressionType | null {
   ) {
     return 'laughing';
   }
-  if (hasAny(text, ['gussa', 'gusse', 'angry', 'mad', 'furious', 'naraz', 'naraaz', 'chilla', 'screaming'])) {
+  if (hasAny(text, ['gussa', 'gusse', 'krodh', 'angry', 'mad', 'furious', 'naraz', 'naraaz', 'chilla', 'screaming'])) {
     return 'angry';
   }
-  if (hasAny(text, ['chintit', 'चिंतित', 'चिन्तित', 'pareshan', 'परेशान', 'fikr', 'फिक्र', 'udas', 'udaas', 'sad', 'dukhi', 'upset', 'depressed', 'lonely', 'akela'])) {
+  if (hasAny(text, ['udas', 'udaas', 'sad', 'dukhi', 'upset', 'depressed', 'lonely', 'akela', 'mayoos'])) {
     return 'sad';
   }
-  if (hasAny(text, ['dar', 'darr', 'dara', 'scared', 'afraid', 'fear', 'terrified', 'frightened', 'ghabra'])) {
+  if (hasAny(text, ['dar', 'darr', 'dara', 'khauf', 'scared', 'afraid', 'fear', 'terrified', 'frightened', 'ghabra'])) {
     return 'scared';
   }
   if (hasAny(text, ['neend', 'nind', 'sleepy', 'yawn', 'jamhai', 'thaka', 'tired'])) {
     return 'sleepy';
   }
-  if (hasAny(text, ['hairan', 'shocked', 'surprised', 'chaunk', 'wow'])) {
+  if (hasAny(text, ['hairan', 'hairat', 'shocked', 'surprised', 'chaunk', 'chauk', 'wow', 'ashcharya'])) {
     return 'surprised';
   }
-  if (hasAny(text, ['cool', 'swag', 'stylish'])) {
+  if (hasAny(text, ['dhyan', 'focus', 'focused', 'gambhir', 'serious', 'soch', 'thinking', 'check', 'examine'])) {
+    return 'focused';
+  }
+  if (hasAny(text, ['cool', 'swag', 'stylish', 'wealthy', 'rich', 'ameer'])) {
     return 'cool';
   }
-  if (hasAny(text, ['rahat', 'राहत', 'sukoon', 'सुकून', 'khush', 'happy', 'excited', 'masti', 'celebrate', 'birthday', 'party'])) {
+  if (hasAny(text, ['muskura', 'muskurate', 'muskurata', 'muskurati', 'muskaan', 'smile', 'smiling', 'happy', 'khush', 'excited', 'masti', 'celebrate', 'birthday', 'party'])) {
     return 'excited';
   }
   return null;
@@ -1866,8 +2206,38 @@ function detectWorldObjects(text: string): WorldObjectSpec[] {
   if (hasAny(text, ['music', 'song', 'gaana', 'gana', 'singing', 'ga raha', 'ga rahi', 'dj'])) {
     objs.push({ kind: 'music_note', name: 'Music Note', size: 11, defaultY: 36, primaryColor: '#EC4899' });
   }
-  if (hasAny(text, ['lightning', 'thunder', 'bijli', 'toofan'])) {
+  if (hasAny(text, ['lightning', 'thunder', 'bijli', 'toofan', 'thunderstorm', 'aandhi'])) {
     objs.push({ kind: 'weather_bolt', name: 'Lightning', size: 15, defaultY: 24, primaryColor: '#FACC15' });
+  }
+  if (hasAny(text, ['trophy', 'award', 'medal', 'cup', 'jeet', 'winner', 'champion'])) {
+    objs.push({ kind: 'trophy', name: 'Gold Trophy', size: 15, defaultY: 69, primaryColor: '#FACC15', accentColor: '#B45309' });
+  }
+  if (hasAny(text, ['treasure', 'khajana', 'khazana', 'chest', 'gold box', 'coins'])) {
+    objs.push({ kind: 'treasure_chest', name: 'Treasure Chest', size: 18, defaultY: 73, primaryColor: '#92400E', accentColor: '#FACC15' });
+  }
+  if (hasAny(text, ['portal', 'time machine', 'magic gate', 'wormhole'])) {
+    objs.push({ kind: 'portal', name: 'Magic Portal', size: 26, defaultY: 62, primaryColor: '#A855F7', accentColor: '#38BDF8' });
+  }
+  if (hasAny(text, ['explosion', 'blast', 'dhamaka', 'boom', 'patakha', 'firework'])) {
+    objs.push({ kind: 'explosion', name: 'Action Blast', size: 22, defaultY: 54, primaryColor: '#F97316', accentColor: '#FDE047' });
+  }
+  if (hasAny(text, ['traffic light', 'traffic signal', 'signal'])) {
+    objs.push({ kind: 'traffic_light', name: 'Traffic Signal', size: 20, defaultY: 64, primaryColor: '#1E293B' });
+  }
+  if (hasAny(text, ['tent', 'tambu', 'camp', 'camping'])) {
+    objs.push({ kind: 'tent', name: 'Camp Tent', size: 24, defaultY: 68, primaryColor: '#F97316', accentColor: '#FDE047' });
+  }
+  if (hasAny(text, ['microscope', 'microscopes'])) {
+    objs.push({ kind: 'microscope', name: 'Microscope', size: 22, defaultY: 54, primaryColor: '#F8FAFC', accentColor: '#0EA5E9' });
+  }
+  if (hasAny(text, ['test tube', 'test tubes', 'testtube', 'vial', 'vials', 'blood tube', 'reagent', 'tubes'])) {
+    objs.push({ kind: 'test_tube_rack', name: 'Test Tubes', size: 20, defaultY: 56, primaryColor: '#38BDF8', accentColor: '#EF4444' });
+  }
+  if (hasAny(text, ['digital report', 'lab report', 'medical report', 'health report', 'report', 'ecg', 'diagnostics'])) {
+    objs.push({ kind: 'digital_report', name: 'Digital Report', size: 24, defaultY: 48, primaryColor: '#0F172A', accentColor: '#10B981' });
+  }
+  if (hasAny(text, ['bridge', 'pul'])) {
+    objs.push({ kind: 'bridge', name: 'Bridge', size: 30, defaultY: 74, primaryColor: '#92400E' });
   }
   return objs;
 }
@@ -1878,7 +2248,7 @@ function findEarliestKeywordMatch(text: string, words: string[]): { index: numbe
   for (const w of words) {
     const escaped = escapeRegExp(w.trim());
     if (!escaped) continue;
-    const re = new RegExp(`(?:^|[^a-z0-9])(${escaped})(?:$|[^a-z0-9])`, 'i');
+    const re = new RegExp(`(?:^|[^a-z0-9\\u0900-\\u097F])(${escaped})(?:$|[^a-z0-9\\u0900-\\u097F])`, 'i');
     const m = re.exec(text);
     if (m) {
       const idx = m.index + (m[0].length - m[1].length) / 2;
@@ -1896,26 +2266,14 @@ type FurnitureKind = 'chair' | 'bed' | 'sofa' | 'bench' | 'table' | 'tv_screen' 
 function detectFurnitureKinds(text: string): FurnitureKind[] {
   const found: FurnitureKind[] = [];
   if (hasAny(text, ['bed', 'bistar', 'palang', 'stretcher', 'cot'])) found.push('bed');
-  if (hasAny(text, ['sofa', 'couch', 'सोफा', 'सोफे'])) found.push('sofa');
-  else if (hasAny(text, ['ghar', 'home', 'घर', 'घर पर', 'घर में']) && hasAny(text, ['aaram', 'aaraam', 'relax', 'rest', 'आराम'])) found.push('sofa');
+  if (hasAny(text, ['sofa', 'couch'])) found.push('sofa');
   if (hasAny(text, ['chair', 'kursi', 'stool', 'armchair'])) found.push('chair');
   if (hasAny(text, ['bench'])) found.push('bench');
   if (hasAny(text, ['table', 'mez', 'desk', 'counter'])) found.push('table');
-  if (hasAny(text, ['tv', 'television', 'screen', 'monitor', 'blackboard', 'whiteboard', 'board'])) found.push('tv_screen');
-  if (hasAny(text, ['lamp', 'table lamp', 'floor lamp'])) found.push('lamp');
-  // Medical collection prompts can be phrased without the exact English phrase "sample collection".
-  // Match Hindi, Hinglish and English variants so inferred guidance still creates the required furniture.
-  const isSampleCollection = hasAny(text, [
-    'sample', 'sampal', 'blood', 'रक्त', 'खून', 'नमूना', 'सैंपल', 'सैम्पल',
-  ]);
-  const isMedicalContext = hasAny(text, [
-    'doctor', 'nurse', 'patient', 'medical', 'healthcare', 'health care',
-    'collector', 'phlebotom', 'uniform', 'किट', 'यूनिफॉर्म', 'वर्दी',
-  ]);
-  if (isSampleCollection && isMedicalContext) {
-    if (!found.includes('chair')) found.push('chair');
-    if (!found.includes('table')) found.push('table');
+  if (hasAny(text, ['tv', 'television', 'blackboard', 'whiteboard', 'board']) || (!hasAny(text, ['digital report', 'report', 'diagnostics']) && hasAny(text, ['screen', 'monitor', 'computer']))) {
+    found.push('tv_screen');
   }
+  if (hasAny(text, ['lamp', 'table lamp', 'floor lamp'])) found.push('lamp');
   return found;
 }
 
@@ -1991,233 +2349,22 @@ function extractCustomTopicBadge(raw: string): string | null {
   return cleaned.slice(0, 2).join(' ').toUpperCase();
 }
 
-function buildTreeClimbEscapeScene(
-  prompt: string,
-  aspectRatio: AspectRatio,
-  requestedDuration: number
-): AnimationScene {
-  const duration = Math.max(8, Math.min(15, requestedDuration));
-  const environment: SceneEnvironment = {
-    skyTop: '#38BDF8',
-    skyBottom: '#BAE6FD',
-    groundStyle: 'grass',
-    groundColor: '#15803D',
-    groundAccent: '#4ADE80',
-    celestialType: 'sun',
-    celestialX: 82,
-    celestialY: 17,
-    celestialColor: '#FDE047',
-    atmosphere: 'none',
-    atmosphereIntensity: 0.35,
-  };
-
-  const tree: SceneLayer = {
-    id: 'story_large_park_tree',
-    name: 'Large Park Tree',
-    kind: 'tree',
-    visible: true,
-    zIndex: 2,
-    size: 54,
-    flipX: false,
-    props: { primaryColor: '#15803D', secondaryColor: '#78350F', style: 'round' },
-    keyframes: [
-      { time: 0, x: 52, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-      { time: 1, x: 52, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-    ],
-    motionBehavior: { idleAction: 'sway', actionSpeed: 0.35, actionAmplitude: 0.18, trailEffect: 'none', squashStretch: false },
-  };
-
-  const boy: SceneLayer = {
-    id: 'story_climbing_boy',
-    name: 'Boy Climbing Tree',
-    kind: 'character_human',
-    visible: true,
-    zIndex: 5,
-    size: 23,
-    flipX: false,
-    props: {
-      style: 'boy',
-      primaryColor: '#2563EB',
-      secondaryColor: '#F8FAFC',
-      skinColor: '#FDBA74',
-      hairColor: '#451A03',
-      expression: 'focused',
-    },
-    keyframes: [
-      { time: 0, x: 39, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-      { time: 0.18, x: 42, y: 68, scale: 0.98, rotation: -5, opacity: 1, easing: 'easeInOut' },
-      { time: 0.38, x: 44, y: 56, scale: 0.94, rotation: 4, opacity: 1, easing: 'easeInOut' },
-      { time: 0.58, x: 47, y: 44, scale: 0.9, rotation: -4, opacity: 1, easing: 'easeInOut' },
-      { time: 0.72, x: 49, y: 36, scale: 0.88, rotation: 0, opacity: 1, easing: 'spring' },
-      { time: 1, x: 49, y: 36, scale: 0.88, rotation: 0, opacity: 1, easing: 'linear' },
-    ],
-    motionBehavior: { idleAction: 'jump', actionSpeed: 0.75, actionAmplitude: 0.28, trailEffect: 'none', squashStretch: true },
-  };
-
-  const monkey: SceneLayer = {
-    id: 'story_scared_monkey',
-    name: 'Scared Monkey',
-    kind: 'animal',
-    visible: true,
-    zIndex: 6,
-    size: 18,
-    flipX: false,
-    props: { species: 'monkey', primaryColor: '#92400E', secondaryColor: '#FDE68A', expression: 'scared' },
-    keyframes: [
-      { time: 0, x: 62, y: 34, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-      { time: 0.43, x: 62, y: 34, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-      { time: 0.55, x: 67, y: 25, scale: 1.08, rotation: 18, opacity: 1, easing: 'easeOut' },
-      { time: 0.68, x: 74, y: 36, scale: 0.96, rotation: -12, opacity: 1, easing: 'easeIn' },
-      { time: 0.84, x: 88, y: 62, scale: 0.86, rotation: 16, opacity: 1, easing: 'easeIn' },
-      { time: 1, x: 112, y: 78, scale: 0.72, rotation: 24, opacity: 0, easing: 'easeIn' },
-    ],
-    motionBehavior: { idleAction: 'run', actionSpeed: 1.6, actionAmplitude: 0.8, trailEffect: 'dust', squashStretch: true },
-  };
-
-  const cloud: SceneLayer = {
-    id: 'story_park_cloud',
-    name: 'Soft Park Cloud',
-    kind: 'cloud',
-    visible: true,
-    zIndex: 1,
-    size: 15,
-    flipX: false,
-    props: { primaryColor: '#FFFFFF' },
-    keyframes: [
-      { time: 0, x: 18, y: 18, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
-      { time: 1, x: 48, y: 16, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
-    ],
-    motionBehavior: { idleAction: 'float', actionSpeed: 0.35, actionAmplitude: 0.25, trailEffect: 'none', squashStretch: false },
-  };
-
-  return {
-    id: `scene_${Date.now()}`,
-    title: 'The Boy, the Tree and the Scared Monkey',
-    prompt,
-    duration,
-    fps: 60,
-    aspectRatio,
-    environment,
-    camera: { zoomStart: 1, zoomEnd: 1.08, panXStart: 0, panXEnd: 0, panYStart: 0, panYEnd: 0, shake: 0 },
-    layers: [cloud, tree, boy, monkey],
-    updatedAt: Date.now(),
-  };
-}
-
-
-function buildMangoPickingApproachScene(
-  prompt: string,
-  aspectRatio: AspectRatio,
-  requestedDuration: number,
-  heldItem: 'stick' | 'slingshot'
-): AnimationScene {
-  const duration = Math.max(6, Math.min(15, requestedDuration));
-  const still = (x: number, y: number): Keyframe[] => [
-    { time: 0, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-    { time: 1, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-  ];
-  const layers: SceneLayer[] = [
-    {
-      id: 'mango_scene_cloud', name: 'Soft Daytime Cloud', kind: 'cloud',
-      visible: true, zIndex: 0, size: 16, flipX: false,
-      props: { primaryColor: '#FFFFFF' },
-      keyframes: [
-        { time: 0, x: 18, y: 18, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
-        { time: 1, x: 52, y: 16, scale: 1, rotation: 0, opacity: 0.82, easing: 'linear' },
-      ],
-      motionBehavior: { idleAction: 'float', actionSpeed: 0.35, actionAmplitude: 0.25, trailEffect: 'none', squashStretch: false },
-    },
-    {
-      id: 'mango_scene_tree', name: 'Mango Tree', kind: 'tree',
-      visible: true, zIndex: 2, size: 58, flipX: false,
-      props: { primaryColor: '#15803D', secondaryColor: '#78350F', style: 'round' },
-      keyframes: still(69, 62),
-      motionBehavior: { idleAction: 'sway', actionSpeed: 0.32, actionAmplitude: 0.22, trailEffect: 'none', squashStretch: false },
-    },
-  ];
-
-  const mangoes = [
-    { x: 55, y: 38, size: 8, phase: 0.2 },
-    { x: 68, y: 31, size: 9, phase: 0.7 },
-    { x: 80, y: 39, size: 8, phase: 1.1 },
-    { x: 61, y: 49, size: 7, phase: 1.5 },
-    { x: 76, y: 50, size: 7, phase: 1.9 },
-  ];
-  mangoes.forEach((fruit, index) => {
-    layers.push({
-      id: `mango_fruit_${index}`, name: `Ripe Mango ${index + 1}`,
-      kind: 'food_item', visible: true, zIndex: 4, size: fruit.size, flipX: false,
-      props: { primaryColor: '#FACC15', accentColor: '#16A34A', style: 'mango' },
-      keyframes: [
-        { time: 0, x: fruit.x, y: fruit.y, scale: 1, rotation: -8, opacity: 1, easing: 'linear' },
-        { time: 0.5, x: fruit.x + 0.5, y: fruit.y + 0.4, scale: 1.02, rotation: 7, opacity: 1, easing: 'easeInOut' },
-        { time: 1, x: fruit.x, y: fruit.y, scale: 1, rotation: -8, opacity: 1, easing: 'easeInOut' },
-      ],
-      motionBehavior: { idleAction: 'sway', actionSpeed: 0.42 + fruit.phase * 0.08, actionAmplitude: 0.18, trailEffect: 'none', squashStretch: false },
-    });
-  });
-
-  layers.push({
-    id: 'mango_scene_boy', name: 'Boy Approaching Mango Tree',
-    kind: 'character_human', visible: true, zIndex: 7, size: 25, flipX: false,
-    props: {
-      style: 'boy', primaryColor: '#2563EB', secondaryColor: '#F8FAFC',
-      skinColor: '#FDBA74', hairColor: '#451A03', expression: 'focused',
-      heldItem,
-    },
-    keyframes: [
-      { time: 0, x: 12, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-      { time: 0.28, x: 22, y: 76, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
-      { time: 0.62, x: 40, y: 76, scale: 1, rotation: -3, opacity: 1, easing: 'easeOut' },
-      { time: 0.78, x: 43, y: 76, scale: 1, rotation: -7, opacity: 1, easing: 'easeInOut' },
-      { time: 1, x: 43, y: 76, scale: 1, rotation: -7, opacity: 1, easing: 'linear' },
-    ],
-    motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0.4, trailEffect: 'none', squashStretch: false },
-  });
-
-  const environment: SceneEnvironment = {
-    skyTop: '#38BDF8', skyBottom: '#BAE6FD',
-    groundStyle: 'grass', groundColor: '#15803D', groundAccent: '#4ADE80',
-    celestialType: 'sun', celestialX: 84, celestialY: 17,
-    celestialColor: '#FDE047', atmosphere: 'none', atmosphereIntensity: 0.25,
-  };
-
-  return validateAndRepairScene({
-    id: `scene_mango_${Date.now()}`,
-    title: 'Boy Approaches a Mango Tree',
-    prompt, duration, fps: 60, aspectRatio, environment,
-    camera: { zoomStart: 1, zoomEnd: 1.04, panXStart: 0, panXEnd: 0, panYStart: 0, panYEnd: 0, shake: 0 },
-    layers, updatedAt: Date.now(),
-  });
-}
-
 export function generateSceneFromPrompt(
   prompt: string,
-  aspectRatio: AspectRatio,
-  duration: number,
-  learningGuidance = ''
+  aspectRatio: AspectRatio = '16:9',
+  duration = 6,
+  learnedConcepts: ResearchedConcept[] = [],
+  scenePlan?: ResearchedScenePlan
 ): AnimationScene {
-  // Guidance is used only for visual parsing; the user's original prompt remains
-  // the scene's saved prompt and title source.
-  const lower = `${prompt} ${learningGuidance}`.normalize('NFC').toLowerCase();
-  const mentionsMango = hasAny(lower, ['mango', 'aam', 'आम']);
-  const mentionsTree = hasAny(lower, ['tree', 'ped', 'पेड़', 'पेड़', 'वृक्ष', 'आम का पेड़', 'mango tree']);
-  const mentionsHandTool = hasAny(lower, ['stick', 'wooden stick', 'long stick', 'lakdi', 'lakड़ी', 'लकड़ी', 'लकड़ी', 'slingshot', 'gulel', 'गुलेल']);
-  const explicitlyRequestsSlingshot = hasAny(lower, ['slingshot', 'gulel', 'गुलेल']);
-  const approachesTree = hasAny(lower, ['paas aata', 'paas aata hai', 'ke paas aata', 'paas aane', 'aata hai', 'aata', 'approach', 'approaches', 'comes near', 'walks to', 'walks up', 'पास आता', 'पास आता है', 'के पास आता', 'पास आने', 'आता है', 'आता', 'नजदीक आता', 'निकट आता']);
-  if (mentionsMango && mentionsTree && (mentionsHandTool || approachesTree)) {
-    return buildMangoPickingApproachScene(prompt, aspectRatio, duration, explicitlyRequestsSlingshot ? 'slingshot' : 'stick');
-  }
-  // Support both Roman Hindi/English and native Devanagari prompts.
-  const describesBoy = hasAny(lower, ['ladka', 'ladke', 'boy', 'kid', 'bacha', 'bachcha', 'लड़का', 'लड़के', 'बच्चा', 'बच्चे']);
-  const describesMonkey = hasAny(lower, ['bandar', 'monkey', 'langur', 'बंदर', 'वानर']);
-  const describesTree = hasAny(lower, ['ped', 'tree', 'vriksh', 'darख्त', 'branch', 'dali', 'daali', 'पेड़', 'पेड़', 'वृक्ष', 'डाल', 'डाली', 'शाखा']);
-  const describesClimb = hasAny(lower, ['chadhta', 'chadhta hai', 'chadhta hua', 'chadhe', 'chadhna', 'chadhkar', 'climb', 'climbs', 'climbing', 'climbs up', 'चढ़ता', 'चढ़ता है', 'चढ़ने', 'चढ़कर', 'चढ़ता हुआ', 'चढ़ता रहता']);
-  const describesFearOrEscape = hasAny(lower, ['dar kar', 'darr kar', 'darta', 'dar jata', 'dar jaata', 'ghabra', 'bhag', 'bhaag', 'bhagta', 'bhaagta', 'bhag jata', 'bhaag jata', 'runs away', 'run away', 'scared', 'afraid', 'flees', 'escape', 'डर', 'डरकर', 'डर जाता', 'डर जाता है', 'घबरा', 'घबराकर', 'भाग', 'भागता', 'भाग जाता', 'भाग जाता है', 'भागकर']);
-  if (describesBoy && describesMonkey && describesTree && describesClimb && describesFearOrEscape) {
-    return validateAndRepairScene(buildTreeClimbEscapeScene(prompt, aspectRatio, duration));
-  }
-
+  const baseNormalized = normalizePromptText(prompt);
+  const translatedExtra = scenePlan?.translatedPrompt
+    ? normalizePromptText(scenePlan.translatedPrompt)
+    : '';
+  const normalizedPrompt =
+    translatedExtra && translatedExtra.toLowerCase() !== baseNormalized.toLowerCase()
+      ? `${baseNormalized} ${translatedExtra}`
+      : baseNormalized;
+  const lower = normalizedPrompt.toLowerCase();
   const hasUmbrella = hasAny(lower, ['umbrella', 'chhata', 'chata', 'chatri', 'chhatri', 'parasol']);
   const heldItemMatch = detectHeldItem(lower);
   const headAccessoryMatch = detectHeadAccessory(lower);
@@ -2271,6 +2418,9 @@ export function generateSceneFromPrompt(
     'inside the',
   ]);
   const isChasing = hasAny(lower, ['piche bhag', 'peeche bhag', 'piche daud', 'peeche daud', 'chase', 'chasing', 'following']);
+  const isFighting = hasAny(lower, ['fight', 'fighting', 'ladai', 'ladayi', 'lad rahe', 'punch', 'kick', 'attack', 'battle', 'jung', 'mukabla']);
+  const isFalling = hasAny(lower, ['gir gaya', 'gir gayi', 'gir raha', 'gir rahi', 'falling', 'falls', 'slip', 'fisal']);
+  const isGiving = hasAny(lower, ['de raha', 'de rahi', 'gift de', 'phool de', 'trophy de', 'giving', 'presents', 'handing']);
   const isMeeting = hasAny(lower, ['baat kar', 'talk', 'talking', 'milte', 'milta', 'milti', 'meeting', 'chatting', 'namaste', 'hello']);
   const isInteracting = hasAny(lower, INTERACT_KEYWORDS);
   const isSitting = hasAny(lower, SITTING_KEYWORDS);
@@ -2287,7 +2437,7 @@ export function generateSceneFromPrompt(
   // Match all mentioned actors, tracking earliest match position so sentence order & multiple humans work cleanly
   const matchedEntries: Array<{ bp: ActorBlueprint; matchPos: number; matchedWord: string }> = [];
   const DISTINCT_MAN_KEYWORDS = new Set([
-    'ladka', 'लड़का', 'लड़के', 'लड़कों', 'boy', 'boys', 'kid', 'kids', 'bacha', 'bachcha', 'बच्चा', 'बच्चे', 'child',
+    'ladka', 'boy', 'boys', 'kid', 'kids', 'bacha', 'bachcha', 'child',
     'patient', 'mareez', 'mriz', 'chor', 'thief', 'dost', 'friend', 'bhai', 'beta',
   ]);
   const DISTINCT_GIRL_KEYWORDS = new Set([
@@ -2326,13 +2476,17 @@ export function generateSceneFromPrompt(
     }
 
     const displayBp: ActorBlueprint =
-      bp.name === 'Man' && ['ladka', 'लड़का', 'लड़के', 'लड़कों', 'boy', 'boys'].includes(m.word)
+      bp.name === 'Man' && ['ladka', 'boy', 'boys'].includes(m.word)
         ? { ...bp, name: 'Boy' }
         : bp.name === 'Man' && ['patient', 'mareez', 'mriz'].includes(m.word)
           ? { ...bp, name: 'Patient' }
           : bp.name === 'Man' && ['bacha', 'bachcha', 'kid', 'kids', 'child'].includes(m.word)
-            ? { ...bp, name: 'Kid', size: 18, defaultY: 72 }
-            : bp;
+            ? { ...bp, name: 'Kid', size: 21, defaultY: 72 }
+            : bp.name === 'Doctor' && ['technician', 'phlebotomist', 'lab technician', 'medical staff', 'health worker', 'sample collector'].includes(m.word)
+              ? { ...bp, name: 'Lab Technician' }
+              : bp.name === 'Police Officer' && ['security guard', 'guard', 'watchman', 'chowkidar'].includes(m.word)
+                ? { ...bp, name: 'Security Guard' }
+                : bp;
 
     matchedEntries.push({ bp: displayBp, matchPos: m.index, matchedWord: m.word });
   }
@@ -2346,11 +2500,75 @@ export function generateSceneFromPrompt(
   const userColor = extractColor(lower);
   const quoted = extractQuotedText(prompt);
 
-  // Universal Fallback: if no specific actor matched, either add Man (if motion/entry/furniture/item/emotion) or a custom prop badge
+  const matchedConcepts = learnedConcepts.filter((c) => {
+    // Drop featureless fallback shapes (prevents floating minus/oval blobs for abstract/unrelated words)
+    if (c.mappedKind === 'custom_shape') {
+      const hasConcreteTraits = Array.isArray(c.traits) && c.traits.some((t) => t !== 'isLiving');
+      if (!c.archetype && !hasConcreteTraits) return false;
+    }
+    const promptLower = prompt.toLowerCase();
+    const terms = [c.query, c.title, ...(c.aliases || [])]
+      .map((t) => (t || '').toLowerCase().trim())
+      .filter((t) => t.length >= 2);
+    return terms.some((t) => promptLower.includes(t) || lower.includes(t));
+  });
+
+  // Prefer rich internet-synthesized vector archetypes (e.g. Whale, Octopus, Penguin, Owl, T-Rex, Taj Mahal, Camel, Bullet Train)
+  // over generic proxy actors when both matched the same prompt term
+  const GENERIC_PROXY_NAMES = new Set([
+    'Ocean Fish', 'Duck', 'Happy Frog', 'Flying Bird', 'Sky Dragon',
+    'Horse', 'Express Train', 'Boat',
+  ]);
+  const richArchetypeTerms = new Set(
+    matchedConcepts
+      .filter((c) => c.mappedKind === 'custom_shape' && c.archetype)
+      .flatMap((c) => [c.query, c.title, ...(c.aliases || [])])
+      .map((t) => (t || '').toLowerCase().trim())
+      .filter(Boolean)
+  );
+  if (richArchetypeTerms.size > 0) {
+    matchedBlueprints = matchedEntries
+      .filter((e) => {
+        if (!GENERIC_PROXY_NAMES.has(e.bp.name)) return true;
+        return ![...richArchetypeTerms].some((term) => term.includes(e.matchedWord));
+      })
+      .map((e) => e.bp);
+  }
+
+  // Skip generic Office Building when a specific landmark monument (e.g. Eiffel Tower, Taj Mahal) was learned
+  if (
+    featuredBuilding &&
+    featuredBuilding.buildingType === 'tower' &&
+    matchedConcepts.some((c) => c.category === 'monument' && c.mappedKind === 'custom_shape')
+  ) {
+    featuredBuilding = null;
+  }
+
+  // Detect explicit named character (e.g. "रोहित", "प्रिया", "Rahul") & optional salary/stat callout
+  const namedHero = detectNamedCharacter(prompt);
+  const storyStatCallout = extractStoryStatCallout(prompt);
+
+  // If a named character appeared alongside a built-in human actor (e.g. "रोहित ... सिक्योरिटी गार्ड"),
+  // keep the role actor (Security Guard) but preserve name nicely where appropriate
+  if (namedHero && matchedBlueprints.length > 0 && matchedBlueprints[0].kind === 'character_human') {
+    const first = matchedBlueprints[0];
+    if (first.name === 'Man' || first.name === 'Girl' || first.name === 'Boy') {
+      matchedBlueprints[0] = { ...first, name: namedHero.displayName };
+    }
+  }
+
+  // Universal Fallback: if no specific actor matched, cast named hero (e.g. Rohit/Priya) or Man instead of raw text badge!
   let unknownTopicBadge: string | null = null;
   const hasContainerObject = worldObjects.some((o) => o.isContainer);
   if (!hadExplicitActor) {
-    if (
+    if (namedHero) {
+      const targetName = namedHero.gender === 'female' ? 'Girl' : 'Man';
+      const bp = ACTOR_BLUEPRINTS.find((b) => b.name === targetName) || ACTOR_BLUEPRINTS.find((b) => b.name === 'Man')!;
+      const namedBp: ActorBlueprint = { ...bp, name: namedHero.displayName };
+      matchedBlueprints = [namedBp];
+      matchedEntries.push({ bp: namedBp, matchPos: 0, matchedWord: namedHero.matched });
+    } else if (
+      matchedConcepts.length === 0 &&
       !quoted &&
       !heldItemMatch &&
       furnitureKinds.length === 0 &&
@@ -2359,11 +2577,20 @@ export function generateSceneFromPrompt(
       !isSteppingOut &&
       !isEntering &&
       !featuredBuilding &&
+      !hasAny(lower, ['office', 'work', 'working', 'job', 'study', 'studying', 'teach', 'teaching', 'cook', 'cooking', 'shop', 'market', 'bank', 'farm', 'village']) &&
       (!motion.idleAction || ['spin', 'float', 'pulse', 'bounce', 'shake'].includes(motion.idleAction))
     ) {
-      unknownTopicBadge = extractCustomTopicBadge(prompt);
+      unknownTopicBadge = extractCustomTopicBadge(normalizedPrompt);
     }
-    if (!unknownTopicBadge && !quoted && !hasContainerObject) {
+    if (
+      matchedBlueprints.length === 0 &&
+      !unknownTopicBadge &&
+      matchedConcepts.length === 0 &&
+      !quoted &&
+      !hasContainerObject &&
+      worldObjects.length === 0 &&
+      furnitureKinds.length === 0
+    ) {
       const manBp = ACTOR_BLUEPRINTS.find((b) => b.name === 'Man')!;
       matchedBlueprints = [manBp];
       matchedEntries.push({ bp: manBp, matchPos: 0, matchedWord: 'man' });
@@ -2384,113 +2611,6 @@ export function generateSceneFromPrompt(
   }
 
   const layers: SceneLayer[] = makeSceneryLayers(environment, Boolean(featuredBuilding), lower);
-  const isSecurityGuardScene = hasAny(lower, ['security guard', 'security', 'guard', 'सिक्योरिटी गार्ड', 'सुरक्षा गार्ड', 'चौकीदार', 'दरबान']);
-  if (isSecurityGuardScene) {
-    layers.push({
-      id: 'security_gate_' + Date.now(), name: 'Security Gate and Building Entrance', kind: 'custom_shape',
-      visible: true, zIndex: 2, size: 58, flipX: false,
-      props: { primaryColor: '#CBD5E1', customShapes: [
-        { shape: 'rect', cx: 0, cy: 0, w: 100, h: 76, fill: '#E2E8F0', stroke: '#334155', strokeWidth: 3 },
-        { shape: 'rect', cx: 0, cy: -27, w: 100, h: 20, fill: '#1E3A8A', stroke: '#0F172A', strokeWidth: 2 },
-        { shape: 'rect', cx: -34, cy: 17, w: 7, h: 58, fill: '#475569' },
-        { shape: 'rect', cx: 34, cy: 17, w: 7, h: 58, fill: '#475569' },
-        { shape: 'rect', cx: 0, cy: 12, w: 58, h: 43, fill: '#BAE6FD', stroke: '#64748B', strokeWidth: 2 },
-        { shape: 'rect', cx: -17, cy: 12, w: 3, h: 43, fill: '#64748B' },
-        { shape: 'rect', cx: 17, cy: 12, w: 3, h: 43, fill: '#64748B' }
-      ] },
-      keyframes: [
-        { time: 0, x: 72, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-        { time: 1, x: 72, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' }
-      ],
-      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false }
-    });
-  }
-
-  // Dedicated pathology-lab set dressing. Indoor environments intentionally
-  // skip outdoor scenery, so add visible laboratory furniture/equipment here.
-  const isPathologyLabScene =
-    hasAny(lower, ['lab', 'लैब', 'laboratory', 'pathology', 'पैथोलॉजी', 'प्रयोगशाला', 'जांच केंद्र', 'जाँच केंद्र']) &&
-    hasAny(lower, ['sample', 'sampal', 'blood', 'test', 'process', 'processing', 'प्रोसेस', 'प्रोसेसिंग', 'रिपोर्ट', 'report', 'सैंपल', 'नमूना', 'जांच', 'जाँच']);
-  if (isPathologyLabScene) {
-    const addLabProp = (
-      name: string,
-      x: number,
-      y: number,
-      size: number,
-      customShapes: NonNullable<SceneLayer['props']['customShapes']>,
-      zIndex = 2,
-      idleAction: SceneLayer['motionBehavior']['idleAction'] = 'none'
-    ) => {
-      layers.push({
-        id: `lab_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now()}_${layers.length}`,
-        name,
-        kind: 'custom_shape',
-        visible: true,
-        zIndex,
-        size,
-        flipX: false,
-        props: { primaryColor: '#E2E8F0', customShapes },
-        keyframes: [
-          { time: 0, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-          { time: 1, x, y, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-        ],
-        motionBehavior: { idleAction, actionSpeed: 0.7, actionAmplitude: 0.2, trailEffect: 'none', squashStretch: false },
-      });
-    };
-
-    // Wall cabinets and a clearly identifiable pathology-lab sign.
-    addLabProp('Upper Lab Cabinets', 50, 27, 74, [
-      { shape: 'rect', cx: 0, cy: 0, w: 96, h: 30, fill: '#DCEAF2', stroke: '#78909C', strokeWidth: 2 },
-      { shape: 'rect', cx: -31, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
-      { shape: 'rect', cx: 0, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
-      { shape: 'rect', cx: 31, cy: 0, w: 30, h: 27, fill: '#F8FAFC', stroke: '#94A3B8', strokeWidth: 1.5 },
-    ], 2);
-    addLabProp('PATHOLOGY LAB Sign', 82, 22, 30, [
-      { shape: 'rect', cx: 0, cy: 0, w: 96, h: 38, fill: '#FFFFFF', stroke: '#0F766E', strokeWidth: 3 },
-      { shape: 'rect', cx: -34, cy: 0, w: 8, h: 26, fill: '#DC2626' },
-      { shape: 'rect', cx: -34, cy: 0, w: 26, h: 8, fill: '#DC2626' },
-    ], 3);
-    // Long laboratory workbench across the rear of the room.
-    addLabProp('Laboratory Workbench', 67, 76, 76, [
-      { shape: 'rect', cx: 0, cy: -10, w: 100, h: 12, fill: '#F8FAFC', stroke: '#64748B', strokeWidth: 2 },
-      { shape: 'rect', cx: -38, cy: 17, w: 7, h: 42, fill: '#94A3B8' },
-      { shape: 'rect', cx: 38, cy: 17, w: 7, h: 42, fill: '#94A3B8' },
-      { shape: 'rect', cx: 0, cy: 0, w: 86, h: 4, fill: '#CBD5E1' },
-    ], 4);
-    // Automated sample analyzer with a visible display and sample tray.
-    addLabProp('Sample Analyzer', 67, 57, 27, [
-      { shape: 'rect', cx: 0, cy: 5, w: 70, h: 66, fill: '#E2E8F0', stroke: '#475569', strokeWidth: 2 },
-      { shape: 'rect', cx: 0, cy: -12, w: 48, h: 23, fill: '#0F172A', stroke: '#64748B', strokeWidth: 2 },
-      { shape: 'rect', cx: 0, cy: -12, w: 39, h: 14, fill: '#67E8F9' },
-      { shape: 'rect', cx: 0, cy: 27, w: 52, h: 12, fill: '#94A3B8' },
-      { shape: 'circle', cx: -20, cy: 27, r: 4, fill: '#DC2626' },
-      { shape: 'circle', cx: -7, cy: 27, r: 4, fill: '#2563EB' },
-      { shape: 'circle', cx: 6, cy: 27, r: 4, fill: '#16A34A' },
-    ], 6);
-    // Sample rack and multiple labelled tubes.
-    addLabProp('Blood Sample Tube Rack', 25, 61, 22, [
-      { shape: 'rect', cx: 0, cy: 17, w: 88, h: 13, fill: '#334155', stroke: '#0F172A', strokeWidth: 2 },
-      ...[-30, -15, 0, 15, 30].map((cx) => ({ shape: 'rect' as const, cx, cy: -1, w: 9, h: 38, fill: '#F8FAFC', stroke: '#64748B', strokeWidth: 1.5 })),
-      ...[-30, -15, 0, 15, 30].map((cx) => ({ shape: 'rect' as const, cx, cy: -15, w: 9, h: 9, fill: '#DC2626' })),
-    ], 6);
-    // Microscope and computer/report station.
-    addLabProp('Microscope', 43, 57, 24, [
-      { shape: 'rect', cx: 0, cy: 27, w: 72, h: 10, fill: '#334155' },
-      { shape: 'rect', cx: 6, cy: 5, w: 12, h: 43, fill: '#475569' },
-      { shape: 'rect', cx: -7, cy: -17, w: 42, h: 10, fill: '#0F766E' },
-      { shape: 'circle', cx: 7, cy: 1, r: 12, fill: '#0F766E' },
-      { shape: 'rect', cx: -16, cy: 15, w: 42, h: 7, fill: '#94A3B8' },
-    ], 7);
-    addLabProp('Computer and Digital Report', 89, 57, 25, [
-      { shape: 'rect', cx: 0, cy: -4, w: 74, h: 50, fill: '#334155', stroke: '#0F172A', strokeWidth: 2 },
-      { shape: 'rect', cx: 0, cy: -5, w: 64, h: 39, fill: '#DBF4FF' },
-      { shape: 'rect', cx: -15, cy: -14, w: 25, h: 3, fill: '#0F766E' },
-      { shape: 'rect', cx: -15, cy: -5, w: 38, h: 3, fill: '#2563EB' },
-      { shape: 'rect', cx: -15, cy: 4, w: 31, h: 3, fill: '#16A34A' },
-      { shape: 'rect', cx: 0, cy: 27, w: 12, h: 12, fill: '#64748B' },
-      { shape: 'rect', cx: 0, cy: 35, w: 48, h: 5, fill: '#475569' },
-    ], 7);
-  }
 
   // Place featured outdoor building if present
   if (featuredBuilding) {
@@ -2568,6 +2688,12 @@ export function generateSceneFromPrompt(
     humanIndices.find((idx) => idx !== seatedActorIdx) ??
     (humanIndices.length > 0 ? humanIndices[0] : 0);
 
+  const isHomeSampleVisit =
+    environment.groundStyle === 'floor' &&
+    hasAny(lower, ['sample', 'samples', 'blood sample', 'sample collect', 'collecting sample', 'collecting samples', 'home collection', 'home visit']) &&
+    hasAny(lower, ['home', 'ghar', 'house', 'uniform', 'kit', 'medical kit', 'comfortable', 'comfortably', 'safe', 'safely']) &&
+    !hasAny(lower, ['pathology', 'clinic', 'laboratory', 'lab', 'microscope', 'digital report', 'hospital', 'aspatal']);
+
   // Choreography 1: Entering a building (e.g. "ek aadmi chalte hue hospital ke andar jata hai")
   if (isEntering && featuredBuilding) {
     matchedBlueprints.slice(0, 3).forEach((bp, idx) => {
@@ -2623,13 +2749,13 @@ export function generateSceneFromPrompt(
       },
       keyframes: [
         { time: 0, x: 8, y: vehicleBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-        { time: 0.28, x: 30, y: vehicleBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
-        { time: 1, x: 30, y: vehicleBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 0.28, x: 28, y: vehicleBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: 28, y: vehicleBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
       ],
       motionBehavior: {
         idleAction: 'none',
         actionSpeed: 1,
-        actionAmplitude: 0.5,
+        actionAmplitude: 0.4,
         trailEffect: 'none',
         squashStretch: false,
       },
@@ -2649,9 +2775,9 @@ export function generateSceneFromPrompt(
         ...(userColor ? { primaryColor: userColor } : {}),
       },
       keyframes: [
-        { time: 0, x: 30, y: 74, scale: 0.4, rotation: 0, opacity: 0, easing: 'linear' },
-        { time: 0.25, x: 30, y: 74, scale: 0.45, rotation: 0, opacity: 0, easing: 'easeOut' },
-        { time: 0.38, x: 36, y: 70, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
+        { time: 0, x: 9, y: 71, scale: 0.72, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.26, x: 28, y: 71, scale: 0.85, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.42, x: 37, y: 70, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
         { time: 1, x: 86, y: 70, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
       ],
       motionBehavior: {
@@ -2663,7 +2789,7 @@ export function generateSceneFromPrompt(
       },
     });
   }
-  // Choreography 3: Stepping out of a building (e.g. "chalte hue bahar aao haath me blood test tube lekar")
+  // Choreography 3: Stepping out of a building (e.g. "Subah ek ladka ghar se bahar nikalta hai")
   else if (isSteppingOut && featuredBuilding) {
     const personBp = matchedBlueprints[0];
     layers.push({
@@ -2671,7 +2797,7 @@ export function generateSceneFromPrompt(
       name: personBp.name,
       kind: personBp.kind,
       visible: true,
-      zIndex: 6,
+      zIndex: 7,
       size: personBp.size,
       flipX: false,
       props: {
@@ -2680,9 +2806,8 @@ export function generateSceneFromPrompt(
         ...(userColor ? { primaryColor: userColor } : {}),
       },
       keyframes: [
-        { time: 0, x: 24, y: personBp.defaultY - 2, scale: 0.35, rotation: 0, opacity: 0, easing: 'linear' },
-        { time: 0.16, x: 24, y: personBp.defaultY - 1, scale: 0.55, rotation: 0, opacity: 0.6, easing: 'easeOut' },
-        { time: 0.32, x: 30, y: personBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
+        { time: 0, x: 31, y: personBp.defaultY, scale: 0.88, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.26, x: 40, y: personBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
         { time: 1, x: 86, y: personBp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
       ],
       motionBehavior: {
@@ -2723,6 +2848,459 @@ export function generateSceneFromPrompt(
           squashStretch: true,
         },
       });
+    });
+  }
+  // Choreography 4.1: Fighting / Action Clash scene
+  else if (isFighting && matchedBlueprints.length >= 2) {
+    const fighterA = matchedBlueprints[0];
+    const fighterB = matchedBlueprints[1];
+    [
+      { bp: fighterA, x0: 16, xHit: 43, xEnd: 36, flip: false, z: 5 },
+      { bp: fighterB, x0: 84, xHit: 57, xEnd: 64, flip: true, z: 6 },
+    ].forEach((entry, idx) => {
+      layers.push({
+        id: `fight_${idx}_${Date.now()}`,
+        name: entry.bp.name,
+        kind: entry.bp.kind,
+        visible: true,
+        zIndex: entry.z,
+        size: entry.bp.size,
+        flipX: entry.flip,
+        props: {
+          ...entry.bp.props,
+          ...(entry.bp.kind === 'character_human' ? { expression: 'angry', ...(idx === 0 ? extraHumanProps : {}) } : {}),
+        },
+        keyframes: [
+          { time: 0, x: entry.x0, y: entry.bp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeIn' },
+          { time: 0.45, x: entry.xHit, y: entry.bp.defaultY - 6, scale: 1.08, rotation: idx === 0 ? 10 : -10, opacity: 1, easing: 'spring' },
+          { time: 0.72, x: entry.xEnd, y: entry.bp.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+          { time: 1, x: entry.xHit, y: entry.bp.defaultY - 3, scale: 1.05, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        ],
+        motionBehavior: {
+          idleAction: 'jump',
+          actionSpeed: 1.6,
+          actionAmplitude: 0.7,
+          trailEffect: 'speedlines',
+          squashStretch: true,
+        },
+      });
+    });
+
+    layers.push({
+      id: `fight_clash_${Date.now()}`,
+      name: 'Clash Burst',
+      kind: 'explosion',
+      visible: true,
+      zIndex: 8,
+      size: 19,
+      flipX: false,
+      props: { primaryColor: '#F97316', accentColor: '#FDE047' },
+      keyframes: [
+        { time: 0, x: 50, y: 58, scale: 0.1, rotation: 0, opacity: 0, easing: 'linear' },
+        { time: 0.4, x: 50, y: 58, scale: 0.2, rotation: 0, opacity: 0, easing: 'easeOut' },
+        { time: 0.5, x: 50, y: 56, scale: 1.25, rotation: 25, opacity: 1, easing: 'spring' },
+        { time: 0.72, x: 50, y: 56, scale: 0.4, rotation: 45, opacity: 0, easing: 'easeIn' },
+        { time: 1, x: 50, y: 56, scale: 0.1, rotation: 45, opacity: 0, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'pulse', actionSpeed: 2, actionAmplitude: 0.8, trailEffect: 'none', squashStretch: false },
+    });
+  }
+  // Choreography 4.2: Falling / Slipping scene
+  else if (isFalling && matchedBlueprints.length >= 1) {
+    const actor = matchedBlueprints[0];
+    layers.push({
+      id: `fall_actor_${Date.now()}`,
+      name: actor.name,
+      kind: actor.kind,
+      visible: true,
+      zIndex: 6,
+      size: actor.size,
+      flipX: false,
+      props: {
+        ...actor.props,
+        ...(actor.kind === 'character_human' ? { ...extraHumanProps, expression: detectedExpression || 'surprised' } : {}),
+      },
+      keyframes: [
+        { time: 0, x: 38, y: 24, scale: 1, rotation: -12, opacity: 1, easing: 'easeIn' },
+        { time: 0.62, x: 50, y: actor.defaultY + 4, scale: 1.08, rotation: 85, opacity: 1, easing: 'spring' },
+        { time: 0.8, x: 52, y: actor.defaultY - 4, scale: 0.96, rotation: 90, opacity: 1, easing: 'easeOut' },
+        { time: 1, x: 52, y: actor.defaultY + 3, scale: 1, rotation: 90, opacity: 1, easing: 'easeInOut' },
+      ],
+      motionBehavior: {
+        idleAction: 'shake',
+        actionSpeed: 1.4,
+        actionAmplitude: 0.4,
+        trailEffect: 'speedlines',
+        squashStretch: true,
+      },
+    });
+  }
+  const isSecurityGuardDuty =
+    environment.groundStyle === 'city' &&
+    matchedBlueprints.some((b) => b.name === 'Security Guard');
+
+  const isOfficeWorkScene =
+    environment.groundStyle === 'floor' &&
+    !isHomeSampleVisit &&
+    !hasAny(lower, ['pathology', 'clinic', 'laboratory', 'lab', 'microscope', 'digital report', 'hospital', 'aspatal', 'sample']) &&
+    hasAny(lower, ['office', 'daftar', 'workspace', 'bank']) &&
+    matchedBlueprints.length >= 1;
+
+  const isClassroomScene =
+    environment.groundStyle === 'floor' &&
+    !isHomeSampleVisit &&
+    hasAny(lower, ['classroom', 'blackboard', 'whiteboard', 'teaching']) &&
+    matchedBlueprints.length >= 1;
+
+  const isKitchenScene =
+    environment.groundStyle === 'floor' &&
+    !isHomeSampleVisit &&
+    hasAny(lower, ['kitchen', 'rasoi', 'cooking']) &&
+    matchedBlueprints.length >= 1;
+
+  // Choreography 4.3: Security Guard Duty outside an Office / Gate Building + optional salary stat callout
+  if (isSecurityGuardDuty) {
+    const guardBp = matchedBlueprints.find((b) => b.name === 'Security Guard')!;
+    const isNightShift = hasAny(lower, ['night', 'raat', 'midnight', 'dark']);
+    const hasSalary = Boolean(storyStatCallout) || hasAny(lower, ['salary', 'rupees', 'money', 'cash', 'income', 'wage']);
+    if (!featuredBuilding) {
+      const officeBldg = BUILDING_BLUEPRINTS.find((b) => b.signText === 'OFFICE') || BUILDING_BLUEPRINTS[0];
+      layers.push({
+        id: `duty_building_${Date.now()}`,
+        name: officeBldg.name,
+        kind: 'building',
+        visible: true,
+        zIndex: 3,
+        size: 36,
+        flipX: false,
+        props: {
+          buildingType: officeBldg.buildingType,
+          signText: officeBldg.signText,
+          primaryColor: officeBldg.primaryColor,
+          accentColor: officeBldg.accentColor,
+        },
+        keyframes: [
+          { time: 0, x: 73, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+          { time: 1, x: 73, y: 57, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        ],
+        motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0.2, trailEffect: 'none', squashStretch: false },
+      });
+    }
+    layers.push({
+      id: `security_guard_${Date.now() + 1}`,
+      name: namedHero ? `${namedHero.displayName} (Guard)` : 'Security Guard',
+      kind: 'character_human',
+      visible: true,
+      zIndex: 6,
+      size: 26,
+      flipX: false,
+      props: {
+        ...guardBp.props,
+        expression: detectedExpression || (hasSalary ? 'happy' : 'focused'),
+        heldItem: heldItemMatch?.item || (isNightShift ? 'torch' : hasSalary ? 'money' : undefined),
+        ...(headAccessoryMatch ? { headAccessory: headAccessoryMatch } : {}),
+      },
+      keyframes: [
+        { time: 0, x: 30, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.45, x: 44, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: 44, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: {
+        idleAction: hasSalary ? 'wave' : 'walk',
+        actionSpeed: 0.85,
+        actionAmplitude: 0.75,
+        trailEffect: 'none',
+        squashStretch: false,
+      },
+    });
+    if (storyStatCallout) {
+      layers.push({
+        id: `story_stat_${Date.now() + 2}`,
+        name: storyStatCallout,
+        kind: 'speech_bubble',
+        visible: true,
+        zIndex: 8,
+        size: 16,
+        flipX: false,
+        props: { primaryColor: '#FFFFFF', secondaryColor: '#0F172A', text: storyStatCallout },
+        keyframes: [
+          { time: 0, x: 44, y: 31, scale: 0.85, rotation: 0, opacity: 0, easing: 'easeOut' },
+          { time: 0.2, x: 44, y: 29, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
+          { time: 1, x: 44, y: 28, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        ],
+        motionBehavior: { idleAction: 'float', actionSpeed: 0.7, actionAmplitude: 0.35, trailEffect: 'none', squashStretch: false },
+      });
+    }
+  }
+  // Choreography 4.35: Modern Office Workspace
+  else if (isOfficeWorkScene) {
+    const workerBp = matchedBlueprints[0];
+    layers.push(makeFurnitureLayer('tv_screen', 76, 38, { zIndex: 2, size: 19 }));
+    layers.push({
+      id: `office_clock_${Date.now()}`,
+      name: 'Wall Clock',
+      kind: 'clock',
+      visible: true,
+      zIndex: 2,
+      size: 11,
+      flipX: false,
+      props: { primaryColor: '#F8FAFC', accentColor: '#0284C7' },
+      keyframes: [
+        { time: 0, x: 20, y: 23, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+        { time: 1, x: 20, y: 23, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
+    layers.push(makeFurnitureLayer('table', 58, 72, { zIndex: 4, size: 24 }));
+    layers.push(makeFurnitureLayer('chair', 38, 71, { zIndex: 3, size: 20 }));
+    layers.push(makeFurnitureLayer('lamp', 86, 66, { zIndex: 3, size: 20 }));
+    layers.push({
+      id: `office_worker_${Date.now() + 1}`,
+      name: workerBp.name,
+      kind: 'character_human',
+      visible: true,
+      zIndex: 5,
+      size: 25,
+      flipX: false,
+      props: {
+        ...workerBp.props,
+        pose: 'sitting',
+        expression: detectedExpression || 'focused',
+        heldItem: heldItemMatch?.item || 'laptop',
+        ...(headAccessoryMatch ? { headAccessory: headAccessoryMatch } : {}),
+      },
+      keyframes: [
+        { time: 0, x: 38, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 1, x: 38, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: {
+        idleAction: 'wave',
+        actionSpeed: 0.75,
+        actionAmplitude: 0.45,
+        trailEffect: 'none',
+        squashStretch: false,
+      },
+    });
+  }
+  // Choreography 4.36: Classroom Teaching Scene
+  else if (isClassroomScene) {
+    const teacherBp = matchedBlueprints.find((b) => b.name === 'Teacher') || matchedBlueprints[0];
+    layers.push(makeFurnitureLayer('tv_screen', 66, 38, { zIndex: 2, size: 25, style: 'board' }));
+    layers.push({
+      id: `classroom_clock_${Date.now()}`,
+      name: 'Wall Clock',
+      kind: 'clock',
+      visible: true,
+      zIndex: 2,
+      size: 11,
+      flipX: false,
+      props: { primaryColor: '#F8FAFC', accentColor: '#059669' },
+      keyframes: [
+        { time: 0, x: 18, y: 23, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+        { time: 1, x: 18, y: 23, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
+    layers.push(makeFurnitureLayer('chair', 26, 72, { zIndex: 3, size: 19 }));
+    layers.push({
+      id: `class_student_${Date.now() + 1}`,
+      name: 'Student',
+      kind: 'character_human',
+      visible: true,
+      zIndex: 4,
+      size: 21,
+      flipX: false,
+      props: {
+        style: 'boy',
+        primaryColor: '#3B82F6',
+        secondaryColor: '#1E3A8A',
+        skinColor: '#FDBA74',
+        hairColor: '#1E1B4B',
+        pose: 'sitting',
+        expression: 'happy',
+      },
+      keyframes: [
+        { time: 0, x: 26, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 1, x: 26, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 0.6, actionAmplitude: 0.3, trailEffect: 'none', squashStretch: false },
+    });
+    layers.push({
+      id: `class_teacher_${Date.now() + 2}`,
+      name: teacherBp.name,
+      kind: 'character_human',
+      visible: true,
+      zIndex: 6,
+      size: 25,
+      flipX: true,
+      props: {
+        ...teacherBp.props,
+        expression: detectedExpression || 'happy',
+        heldItem: heldItemMatch?.item || 'book',
+      },
+      keyframes: [
+        { time: 0, x: 54, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.5, x: 60, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: 54, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+      ],
+      motionBehavior: { idleAction: 'wave', actionSpeed: 0.85, actionAmplitude: 0.7, trailEffect: 'none', squashStretch: false },
+    });
+  }
+  // Choreography 4.37: Cozy Kitchen Cooking Scene
+  else if (isKitchenScene) {
+    const cookBp = matchedBlueprints[0];
+    layers.push(makeFurnitureLayer('table', 60, 72, { zIndex: 4, size: 24 }));
+    layers.push({
+      id: `kitchen_clock_${Date.now()}`,
+      name: 'Wall Clock',
+      kind: 'clock',
+      visible: true,
+      zIndex: 2,
+      size: 11,
+      flipX: false,
+      props: { primaryColor: '#F8FAFC', accentColor: '#EA580C' },
+      keyframes: [
+        { time: 0, x: 82, y: 24, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+        { time: 1, x: 82, y: 24, scale: 1, rotation: 0, opacity: 0.92, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
+    layers.push({
+      id: `kitchen_cook_${Date.now() + 1}`,
+      name: cookBp.name,
+      kind: 'character_human',
+      visible: true,
+      zIndex: 5,
+      size: 25,
+      flipX: false,
+      props: {
+        ...cookBp.props,
+        expression: detectedExpression || 'happy',
+        heldItem: heldItemMatch?.item || 'food',
+      },
+      keyframes: [
+        { time: 0, x: 38, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 0.5, x: 44, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: 38, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+      ],
+      motionBehavior: { idleAction: 'wave', actionSpeed: 0.9, actionAmplitude: 0.65, trailEffect: 'none', squashStretch: false },
+    });
+  }
+  // Choreography 4.4: Home Diagnostic Sample Collection Visit
+  // e.g. "साफ़ यूनिफ़ॉर्म और किट के साथ घर आकर सुरक्षित और आरामदायक तरीके से सैंपल लेते हुए।"
+  else if (isHomeSampleVisit) {
+    // Warm, cozy home living room seating + clean lab side table
+    layers.push(makeFurnitureLayer('sofa', 70, 71, { flipX: true, zIndex: 4, size: 28 }));
+    layers.push(makeFurnitureLayer('table', 15, 73, { zIndex: 3, size: 20, style: 'lab' }));
+    layers.push({
+      id: `home_visit_tubes_${Date.now()}`,
+      name: 'Test Tubes',
+      kind: 'test_tube_rack',
+      visible: true,
+      zIndex: 4,
+      size: 13,
+      flipX: false,
+      props: {
+        primaryColor: '#38BDF8',
+        accentColor: '#EF4444',
+      },
+      keyframes: [
+        { time: 0, x: 15, y: 63, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 1, x: 15, y: 63, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: {
+        idleAction: 'none',
+        actionSpeed: 1,
+        actionAmplitude: 0.2,
+        trailEffect: 'none',
+        squashStretch: false,
+      },
+    });
+
+    // Subtle indoor clock on back wall for cozy home feel
+    layers.push({
+      id: `home_visit_clock_${Date.now()}`,
+      name: 'Wall Clock',
+      kind: 'clock',
+      visible: true,
+      zIndex: 2,
+      size: 12,
+      flipX: false,
+      props: { primaryColor: '#F8FAFC', accentColor: '#0D9488' },
+      keyframes: [
+        { time: 0, x: 84, y: 24, scale: 1, rotation: 0, opacity: 0.9, easing: 'linear' },
+        { time: 1, x: 84, y: 24, scale: 1, rotation: 0, opacity: 0.9, easing: 'linear' },
+      ],
+      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
+    });
+
+    // Comfortable, relaxed, smiling patient seated on the sofa
+    const explicitPatient = matchedBlueprints.find(
+      (b) => b.kind === 'character_human' && b.props.style !== 'doctor'
+    );
+    layers.push({
+      id: `home_visit_patient_${Date.now()}`,
+      name: explicitPatient && explicitPatient.name !== 'Man' ? explicitPatient.name : 'Patient',
+      kind: 'character_human',
+      visible: true,
+      zIndex: 5,
+      size: 25,
+      flipX: true,
+      props: {
+        style: explicitPatient?.props.style || 'casual',
+        primaryColor: explicitPatient?.props.primaryColor || '#38BDF8',
+        secondaryColor: explicitPatient?.props.secondaryColor || '#1E3A8A',
+        skinColor: '#FDBA74',
+        hairColor: explicitPatient?.props.hairColor || '#1E1B4B',
+        accentColor: '#FACC15',
+        pose: 'sitting',
+        expression: detectedExpression || 'happy',
+      },
+      keyframes: [
+        { time: 0, x: 70, y: 67, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+        { time: 1, x: 70, y: 67, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: {
+        idleAction: 'none',
+        actionSpeed: 0.8,
+        actionAmplitude: 0.4,
+        trailEffect: 'none',
+        squashStretch: false,
+      },
+    });
+
+    // Uniformed Lab Technician arriving cleanly with medical kit & safely collecting sample
+    layers.push({
+      id: `home_visit_tech_${Date.now() + 1}`,
+      name: 'Lab Technician',
+      kind: 'character_human',
+      visible: true,
+      zIndex: 6,
+      size: 26,
+      flipX: false,
+      props: {
+        style: 'doctor',
+        primaryColor: '#F8FAFC',
+        secondaryColor: '#0F766E',
+        skinColor: '#FDBA74',
+        hairColor: '#1E1B4B',
+        accentColor: '#0D9488',
+        expression: 'happy',
+        heldItem: heldItemMatch?.item || 'medical_kit',
+        ...(headAccessoryMatch ? { headAccessory: headAccessoryMatch } : {}),
+      },
+      keyframes: [
+        { time: 0, x: 24, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        { time: 0.34, x: 47, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+        { time: 1, x: 47, y: 69, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+      ],
+      motionBehavior: {
+        idleAction: 'wave',
+        actionSpeed: 0.85,
+        actionAmplitude: 0.75,
+        trailEffect: 'none',
+        squashStretch: false,
+      },
     });
   }
   // Choreography 4.5: Indoor / Furniture / Seated / Lying Interaction
@@ -2897,8 +3475,8 @@ export function generateSceneFromPrompt(
       });
     }
   }
-  // Choreography 5: Meeting / Talking / Two-Actor Interaction without furniture
-  else if ((isMeeting || isInteracting) && matchedBlueprints.length >= 2) {
+  // Choreography 5: Meeting / Talking / Giving / Two-Actor Interaction without furniture
+  else if ((isMeeting || isInteracting || isGiving) && matchedBlueprints.length >= 2) {
     const a = matchedBlueprints[0];
     const b = matchedBlueprints[1];
     [
@@ -3059,6 +3637,10 @@ export function generateSceneFromPrompt(
         }
       }
 
+      const firstKfX = keyframes[0]?.x ?? startX;
+      const lastKfX = keyframes[keyframes.length - 1]?.x ?? startX;
+      const autoFlipLeft = effectiveIntent.flipX ?? (shouldTravel && lastKfX < firstKfX - 3);
+
       layers.push({
         id: `actor_${bp.kind}_${idx}_${Date.now()}`,
         name: bp.name,
@@ -3066,7 +3648,7 @@ export function generateSceneFromPrompt(
         visible: true,
         zIndex: 5 + idx,
         size: bp.size,
-        flipX: effectiveIntent.flipX ?? false,
+        flipX: autoFlipLeft,
         props: {
           ...bp.props,
           ...(bp.kind === 'character_human' && idx === activeActorIdx ? extraHumanProps : {}),
@@ -3084,26 +3666,100 @@ export function generateSceneFromPrompt(
       });
     });
 
-    // Place ambient world objects (clock, fan, birthday cake, music notes, lightning)
+    // Place clean medical/lab workbench if lab equipment or clinical interior showcase is present
+    const hasLabEquipment = ambientWorldObjects.some((o) =>
+      ['microscope', 'test_tube_rack', 'digital_report'].includes(o.kind)
+    );
+    const isMedicalShowcase =
+      hasAny(lower, ['pathology', 'clinic', 'lab', 'laboratory', 'diagnostics', 'medical', 'microscope', 'test tube', 'digital report']) &&
+      environment.groundStyle === 'floor';
+
+    if (isMedicalShowcase && !hasLabEquipment && matchedBlueprints.length === 0) {
+      ambientWorldObjects.push(
+        { kind: 'test_tube_rack', name: 'Test Tubes', size: 20, defaultY: 56, primaryColor: '#38BDF8', accentColor: '#EF4444' },
+        { kind: 'microscope', name: 'Microscope', size: 22, defaultY: 54, primaryColor: '#F8FAFC', accentColor: '#0EA5E9' },
+        { kind: 'digital_report', name: 'Digital Report', size: 24, defaultY: 48, primaryColor: '#0F172A', accentColor: '#10B981' }
+      );
+    }
+
+    const showLabWorkbench =
+      isMedicalShowcase ||
+      ambientWorldObjects.some((o) => o.kind === 'microscope' || o.kind === 'test_tube_rack');
+
+    const hasHumanWithLab = showLabWorkbench && matchedBlueprints.length > 0;
+    if (hasHumanWithLab) {
+      // Shift human actor cleanly to left foreground so their entire body is visible beside the lab counter
+      const firstHumanLayer = layers.find((l) => l.kind === 'character_human');
+      if (firstHumanLayer) {
+        firstHumanLayer.zIndex = 8;
+        firstHumanLayer.keyframes = firstHumanLayer.keyframes.map((k) => ({ ...k, x: 18 }));
+      }
+    }
+
+    if (showLabWorkbench && !furnitureKinds.includes('table')) {
+      layers.push(
+        makeFurnitureLayer('table', hasHumanWithLab ? 62 : 50, 74, {
+          zIndex: 3,
+          size: hasHumanWithLab ? 40 : 46,
+          style: 'lab_clean',
+        })
+      );
+    }
+
+    // Place ambient world objects (clock, fan, lab equipment, birthday cake, music notes, lightning)
     ambientWorldObjects.forEach((obj, idx) => {
-      const objX =
-        obj.kind === 'clock'
-          ? 82
-          : obj.kind === 'fan'
-            ? 50
-            : obj.kind === 'music_note'
-              ? 64 + idx * 8
-              : obj.kind === 'weather_bolt'
-                ? 25 + idx * 45
-                : matchedBlueprints.length > 0
-                  ? 64
-                  : 50;
+      const isLabObj =
+        obj.kind === 'microscope' || obj.kind === 'test_tube_rack' || obj.kind === 'digital_report';
+      const labCount = ambientWorldObjects.filter((o) =>
+        ['microscope', 'test_tube_rack', 'digital_report'].includes(o.kind)
+      ).length;
+
+      let objX = 50;
+      let objY = obj.defaultY;
+      if (obj.kind === 'clock') {
+        objX = 84;
+      } else if (obj.kind === 'fan') {
+        objX = 50;
+      } else if (obj.kind === 'music_note') {
+        objX = 64 + idx * 8;
+      } else if (obj.kind === 'weather_bolt') {
+        objX = 25 + idx * 45;
+      } else if (isLabObj) {
+        const hasDigital = ambientWorldObjects.some((o) => o.kind === 'digital_report');
+        if (hasHumanWithLab) {
+          if (obj.kind === 'test_tube_rack') {
+            objX = labCount >= 3 ? 44 : 46;
+            objY = 62;
+          } else if (obj.kind === 'microscope') {
+            objX = labCount >= 3 ? 62 : hasDigital ? 46 : 68;
+            objY = 61;
+          } else if (obj.kind === 'digital_report') {
+            objX = labCount >= 3 ? 80 : 72;
+            objY = 59;
+          }
+        } else {
+          if (obj.kind === 'test_tube_rack') {
+            objX = labCount >= 3 ? 29 : 33;
+            objY = 62;
+          } else if (obj.kind === 'microscope') {
+            objX = labCount >= 3 ? 50 : labCount === 2 ? (hasDigital ? 34 : 63) : 50;
+            objY = 61;
+          } else if (obj.kind === 'digital_report') {
+            objX = labCount >= 3 ? 72 : labCount === 2 ? 67 : 50;
+            objY = 59;
+          }
+        }
+      } else {
+        objX = matchedBlueprints.length > 0 ? 64 : 50;
+      }
+
+      const startScale = isLabObj && matchedBlueprints.length === 0 ? 0.88 : 1;
       layers.push({
         id: `ambient_${obj.kind}_${idx}_${Date.now()}`,
         name: obj.name,
         kind: obj.kind,
         visible: true,
-        zIndex: obj.kind === 'music_note' || obj.kind === 'weather_bolt' ? 9 : 4,
+        zIndex: obj.kind === 'music_note' || obj.kind === 'weather_bolt' ? 9 : isLabObj ? 6 + idx : 4,
         size: obj.size,
         flipX: false,
         props: {
@@ -3111,19 +3767,173 @@ export function generateSceneFromPrompt(
           ...(obj.accentColor ? { accentColor: obj.accentColor } : {}),
           ...(obj.style ? { style: obj.style } : {}),
         },
-        keyframes: [
-          { time: 0, x: objX, y: obj.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-          { time: 1, x: objX, y: obj.kind === 'music_note' ? obj.defaultY - 12 : obj.defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-        ],
+        keyframes: isLabObj
+          ? [
+              { time: 0, x: objX, y: objY, scale: startScale, rotation: 0, opacity: 1, easing: 'easeOut' },
+              { time: 0.22, x: objX, y: objY, scale: 1, rotation: 0, opacity: 1, easing: 'spring' },
+              { time: 1, x: objX, y: objY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+            ]
+          : [
+              { time: 0, x: objX, y: objY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+              { time: 1, x: objX, y: obj.kind === 'music_note' ? objY - 12 : objY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+            ],
         motionBehavior: {
-          idleAction: obj.kind === 'music_note' ? 'float' : obj.kind === 'weather_bolt' ? 'pulse' : 'none',
-          actionSpeed: 1.1,
-          actionAmplitude: 0.7,
+          idleAction:
+            obj.kind === 'music_note'
+              ? 'float'
+              : obj.kind === 'weather_bolt' || isLabObj
+                ? 'pulse'
+                : 'none',
+          actionSpeed: isLabObj ? 0.75 : 1.1,
+          actionAmplitude: isLabObj ? 0.25 : 0.7,
           trailEffect: 'none',
           squashStretch: false,
         },
       });
     });
+  }
+
+  // Inject internet-researched concept layers (landmarks, dinosaurs, marine creatures, space tech, procedural inventions)
+  if (matchedConcepts.length > 0) {
+    let landmarkCount = 0;
+    let activeConceptCount = 0;
+
+    matchedConcepts.forEach((concept, idx) => {
+      const alreadyExists = layers.some(
+        (l) =>
+          l.name.toLowerCase() === concept.title.toLowerCase() ||
+          (concept.mappedSpecies && l.props.species === concept.mappedSpecies) ||
+          (concept.mappedKind === 'building' && l.kind === 'building') ||
+          (concept.mappedKind === 'character_human' && l.kind === 'character_human' && hadExplicitActor)
+      );
+      if (alreadyExists) return;
+
+      const isLandmarkOrBg =
+        concept.role === 'landmark' ||
+        concept.category === 'monument' ||
+        concept.category === 'building' ||
+        concept.category === 'nature';
+
+      const moveAction: IdleActionType = concept.actionHint || 'float';
+      const travels = ['walk', 'run', 'fly', 'swim', 'drive'].includes(moveAction);
+      const isSkyOrSpace =
+        concept.category === 'bird' ||
+        concept.category === 'space' ||
+        moveAction === 'fly' ||
+        moveAction === 'orbit';
+
+      let defaultX: number;
+      if (isLandmarkOrBg) {
+        defaultX = landmarkCount === 0 ? 73 : Math.max(24, 73 - landmarkCount * 38);
+        landmarkCount++;
+      } else {
+        const slot = activeConceptCount;
+        activeConceptCount++;
+        if (matchedBlueprints.length > 0) {
+          defaultX = Math.max(22, 68 - slot * 20);
+        } else {
+          defaultX = slot % 2 === 0 ? 28 + slot * 12 : 72 - slot * 10;
+        }
+      }
+
+      const defaultY =
+        concept.defaultYHint ??
+        (isSkyOrSpace ? 34 : isLandmarkOrBg ? 56 : concept.category === 'sea_creature' ? 62 : 68);
+      const layerSize = concept.sizeHint ?? (isLandmarkOrBg ? 34 : 24);
+      const goingLeft = travels && !isLandmarkOrBg && activeConceptCount % 2 === 0 && matchedBlueprints.length === 0;
+      const startX = goingLeft ? Math.min(84, defaultX + 12) : Math.max(16, defaultX - 18);
+      const endX = goingLeft ? Math.max(18, defaultX - 42) : Math.min(84, defaultX + 26);
+
+      layers.push({
+        id: `learned_${concept.category}_${idx}_${Date.now()}`,
+        name: concept.title,
+        kind: concept.mappedKind,
+        visible: true,
+        zIndex: isLandmarkOrBg ? 3 : 6 + idx,
+        size: layerSize,
+        flipX: goingLeft,
+        props: {
+          primaryColor: concept.primaryColor,
+          ...(concept.secondaryColor ? { secondaryColor: concept.secondaryColor } : {}),
+          ...(concept.accentColor ? { accentColor: concept.accentColor } : {}),
+          ...(concept.mappedStyle ? { style: concept.mappedStyle } : {}),
+          ...(concept.mappedSpecies ? { species: concept.mappedSpecies } : {}),
+          ...(concept.mappedBuildingType ? { buildingType: concept.mappedBuildingType } : {}),
+          ...(concept.customShapes ? { customShapes: concept.customShapes as CustomShapePrimitive[] } : {}),
+        },
+        keyframes: travels
+          ? [
+              { time: 0, x: startX, y: defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+              { time: 1, x: endX, y: defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+            ]
+          : [
+              { time: 0, x: defaultX, y: defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+              { time: 1, x: defaultX, y: defaultY, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+            ],
+        motionBehavior: {
+          idleAction: moveAction,
+          actionSpeed: moveAction === 'orbit' ? 0.8 : 1.05,
+          actionAmplitude: 0.85,
+          trailEffect: concept.trailHint || (concept.category === 'festival' ? 'sparkles' : 'none'),
+          squashStretch: concept.category === 'animal' || concept.category === 'dinosaur',
+        },
+      });
+    });
+  }
+
+  // Adapt sky/ground/atmosphere from internet research plan when prompt didn't hardcode a specific setting
+  const brainEnvHint = scenePlan?.environmentHint || matchedConcepts[0]?.environmentHint;
+  if (
+    brainEnvHint &&
+    !hasAny(lower, ['park', 'city', 'space', 'ocean', 'desert', 'snow', 'night', 'room', 'hospital', 'school', 'clinic', 'lab', 'laboratory', 'jungle', 'forest'])
+  ) {
+    if (brainEnvHint === 'ocean') {
+      environment.skyTop = '#0EA5E9';
+      environment.skyBottom = '#BAE6FD';
+      environment.groundStyle = 'ocean';
+      environment.groundColor = '#0284C7';
+      environment.groundAccent = '#38BDF8';
+    } else if (brainEnvHint === 'space') {
+      environment.skyTop = '#020617';
+      environment.skyBottom = '#1E1B4B';
+      environment.groundStyle = 'space';
+      environment.celestialType = 'moon';
+      environment.atmosphere = 'stars';
+    } else if (brainEnvHint === 'desert') {
+      environment.skyTop = '#EA580C';
+      environment.skyBottom = '#FDE047';
+      environment.groundStyle = 'desert';
+      environment.groundColor = '#D97706';
+      environment.groundAccent = '#F59E0B';
+    } else if (brainEnvHint === 'snow') {
+      environment.skyTop = '#38BDF8';
+      environment.skyBottom = '#E0F2FE';
+      environment.groundStyle = 'hills';
+      environment.groundColor = '#E2E8F0';
+      environment.groundAccent = '#F8FAFC';
+      environment.atmosphere = 'snow';
+    } else if (brainEnvHint === 'city') {
+      environment.groundStyle = 'city';
+      environment.groundColor = '#334155';
+      environment.groundAccent = '#64748B';
+    } else if (brainEnvHint === 'floor') {
+      environment.skyTop = '#F1F5F9';
+      environment.skyBottom = '#E2E8F0';
+      environment.groundStyle = 'floor';
+      environment.groundColor = '#CBD5E1';
+      environment.groundAccent = '#94A3B8';
+      environment.celestialType = 'none';
+    } else if (brainEnvHint === 'night') {
+      environment.skyTop = '#090D16';
+      environment.skyBottom = '#1E293B';
+      environment.celestialType = 'moon';
+      environment.atmosphere = 'stars';
+    }
+  }
+
+  if (scenePlan?.atmosphereHint && environment.atmosphere === 'none') {
+    environment.atmosphere = scenePlan.atmosphereHint;
+    environment.atmosphereIntensity = 0.72;
   }
 
   if (quoted) {
@@ -3144,206 +3954,336 @@ export function generateSceneFromPrompt(
     });
   }
 
-  // Safety net: medical home-collection scenes must visibly contain the
-  // patient's chair and a clean preparation table, even when an earlier
-  // choreography branch (arrival/entry/interaction) takes precedence.
-  const isMedicalSampleVisit =
-    hasAny(lower, ['sample', 'sampal', 'blood', 'नमूना', 'सैंपल', 'सैम्पल', 'खून', 'रक्त']) &&
-    hasAny(lower, ['doctor', 'nurse', 'patient', 'medical', 'healthcare', 'collector', 'phlebotom', 'uniform', 'किट', 'यूनिफॉर्म', 'वर्दी']);
-  if (isMedicalSampleVisit) {
-    if (!layers.some((layer) => layer.kind === 'chair')) {
-      layers.push(makeFurnitureLayer('chair', 64, 71, { zIndex: 4, size: 22 }));
-    }
-    if (!layers.some((layer) => layer.kind === 'table')) {
-      layers.push(makeFurnitureLayer('table', 16, 72, { zIndex: 3, size: 18, style: 'lab' }));
-    }
-  }
+  const detectedVisual = detectVisualStyle(lower);
+  const finalVisualStyle =
+    detectedVisual !== 'cartoon' ? detectedVisual : (scenePlan?.visualStyleHint ?? detectedVisual);
+  const finalBgmMood = detectBgmMood(lower, environment, detectedExpression);
+  const resolvedBgm =
+    finalBgmMood === 'happy' && scenePlan?.bgmHint ? scenePlan.bgmHint : finalBgmMood;
 
-  // Salary statements should become a visible on-screen salary card.
-  const salaryMatch = prompt.match(/₹?\s*([0-9][0-9,]*)\s*(?:रुपये|रुपए|रु\.?|rs\.?)?/i);
-  const mentionsSalary = hasAny(lower, ['salary', 'सैलरी', 'वेतन', 'मासिक', 'monthly pay', 'per month', 'प्रतिमाह', 'महीने की', 'रुपये की']);
-  if (mentionsSalary && salaryMatch) {
-    const salaryAmount = salaryMatch[1].replace(/,/g, '');
-    layers.push({
-      id: `security_salary_${Date.now()}`,
-      name: 'Monthly Salary ₹' + Number(salaryAmount).toLocaleString('en-IN'),
-      kind: 'prop_badge',
-      visible: true,
-      zIndex: 35,
-      size: 13,
-      flipX: false,
-      props: {
-        primaryColor: '#0F766E',
-        secondaryColor: '#FFFFFF',
-        text: 'MONTHLY SALARY  ₹' + Number(salaryAmount).toLocaleString('en-IN'),
-      },
-      keyframes: [
-        { time: 0, x: 50, y: 18, scale: 0.75, rotation: 0, opacity: 0, easing: 'linear' },
-        { time: 0.18, x: 50, y: 18, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-        { time: 1, x: 50, y: 18, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-      ],
-      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
-    });
-  }
-
-  const generatedScene = validateAndRepairScene({
+  return {
     id: `scene_${Date.now()}`,
     title: buildTitleFromPrompt(prompt),
     prompt,
     duration,
     fps: 60,
     aspectRatio,
+    visualStyle: finalVisualStyle,
+    bgmMood: resolvedBgm,
+    bgmVolume: 0.22,
+    sfxEnabled: true,
+    showTitleHook: false,
+    ...(matchedConcepts.length > 0
+      ? { learnedTopics: matchedConcepts.map((c) => ({ title: c.title, summary: c.summary })) }
+      : {}),
     environment,
     camera: {
-      zoomStart: 1,
-      zoomEnd: hasAny(lower, ['zoom in', 'paas']) ? 1.25 : 1.05,
-      panXStart: 0,
-      panXEnd: 0,
+      zoomStart: hasAny(lower, ['close up', 'closeup', 'paas se']) ? 1.24 : 1,
+      zoomEnd: hasAny(lower, ['zoom out', 'door se', 'wide shot'])
+        ? 0.96
+        : hasAny(lower, ['zoom in', 'paas', 'close up', 'closeup'])
+          ? 1.28
+          : detectedExpression === 'crying' || detectedExpression === 'sad' || isOfficeWorkScene || isHomeSampleVisit
+            ? 1.12
+            : 1.07,
+      panXStart: hasAny(lower, ['pan left'])
+        ? 8
+        : hasAny(lower, ['pan right'])
+          ? -8
+          : isChasing || motion.idleAction === 'run' || hasVehicle
+            ? -3.5
+            : 0,
+      panXEnd: hasAny(lower, ['pan left'])
+        ? -8
+        : hasAny(lower, ['pan right'])
+          ? 8
+          : isChasing || motion.idleAction === 'run' || hasVehicle
+            ? 3.5
+            : 0,
       panYStart: 0,
       panYEnd: 0,
-      shake: hasAny(lower, ['shake', 'earthquake']) ? 0.35 : 0,
+      shake: isFighting || hasAny(lower, ['shake', 'earthquake', 'blast', 'explosion', 'dhamaka', 'volcano', 'eruption']) ? 0.42 : 0,
     },
     layers,
     updatedAt: Date.now(),
+  };
+}
+
+export function detectAspectRatioFromPrompt(text: string, fallback: AspectRatio): AspectRatio {
+  if (hasAny(text, ['9:16', 'reel', 'reels', 'shorts', 'tiktok', 'vertical', 'portrait'])) return '9:16';
+  if (hasAny(text, ['1:1', 'square', 'instagram post'])) return '1:1';
+  if (hasAny(text, ['16:9', 'youtube', 'landscape', 'widescreen', 'cinematic'])) return '16:9';
+  return fallback;
+}
+
+export function detectDurationFromPrompt(text: string, fallback: number): number {
+  const m = text.match(/(\d{1,2})\s*(?:sec|secs|second|seconds|s)\b/i);
+  if (m?.[1]) {
+    const num = Number(m[1]);
+    if (num >= 3 && num <= 15) return num;
+  }
+  return fallback;
+}
+
+export function detectVisualStyle(text: string): VisualStyle {
+  if (hasAny(text, ['anime', 'sakura', 'manga', 'samurai', 'ghibli'])) return 'anime';
+  if (hasAny(text, ['neon', 'cyberpunk', 'futuristic', 'disco', 'dj'])) return 'neon';
+  if (hasAny(text, ['vintage', 'retro', 'purana', 'olden', 'sepia', 'classic'])) return 'vintage';
+  if (hasAny(text, ['storybook', 'fairytale', 'pastel', 'kahani'])) return 'storybook';
+  if (hasAny(text, ['cinematic', 'movie', 'film', 'hollywood', 'bollywood', 'dramatic'])) return 'cinematic';
+  return 'cartoon';
+}
+
+export function detectBgmMood(
+  text: string,
+  env?: SceneEnvironment,
+  expr?: ExpressionType | null
+): BgmMood {
+  if (expr === 'crying' || expr === 'sad' || hasAny(text, ['rona', 'aansu', 'sad', 'udaas', 'emotional', 'dukh', 'miss'])) {
+    return 'emotional';
+  }
+  if (expr === 'scared' || hasAny(text, ['ghost', 'bhoot', 'darr', 'scary', 'horror', 'haunted'])) {
+    return 'scary';
+  }
+  if (hasAny(text, ['fight', 'ladai', 'chase', 'bhag', 'race', 'action', 'superhero', 'ninja', 'explosion'])) {
+    return 'action';
+  }
+  if (hasAny(text, ['space', 'rocket', 'king', 'raja', 'castle', 'dragon', 'epic', 'jung', 'hero'])) {
+    return 'epic';
+  }
+  if (hasAny(text, ['sleep', 'so raha', 'chai', 'study', 'padh', 'lofi', 'night', 'rain', 'baarish'])) {
+    return 'lofi';
+  }
+  if (expr === 'happy' || expr === 'excited' || expr === 'laughing' || env?.atmosphere === 'confetti' || hasAny(text, ['happy', 'khush', 'party', 'birthday', 'dance'])) {
+    return 'happy';
+  }
+  return 'happy';
+}
+
+export function splitPromptIntoStoryBeats(prompt: string): string[] {
+  const clean = prompt.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+
+  // Split explicit Scene/Shot markers, numbered lines, bullets, semicolons, newlines, dandas, or Hindi/English connectors
+  const seqConnector =
+    '(?:aur\\s+(?:fir|phir|uske baad|iske baad|then|after that|next|finally|ant me)\\b|aur\\s+|(?:fir|phir|uske baad|iske baad|then|after that|next|meanwhile|however|suddenly|finally|ant me)\\b|और\\s+(?:फिर|उसके बाद|इसके बाद|बाद में|तब|अंत में)|और\\s+|फिर|उसके बाद|इसके बाद|बाद में|तब|लेकिन|तभी|अचानक|आखिरकार|अंत में)';
+  const splitRegex = new RegExp(
+    `(?:\\n+|;+|,\\s*(?=${seqConnector})|\\s+(?=(?:fir|phir|uske baad|iske baad|and then|then|after that|meanwhile|however|suddenly|finally|ant me)\\b|फिर|उसके बाद|इसके बाद|बाद में|लेकिन|तभी|अचानक|आखिरकार|अंत में)|(?<=[.!?।])\\s+(?=[A-Za-z\\u0900-\\u097F]))`,
+    'i'
+  );
+  const leadStripRegex = new RegExp(
+    `^(?:(?:aur\\s+)?(?:fir|phir|uske baad|iske baad|and then|then|after that|next|meanwhile|however|suddenly|finally|ant me)|aur|(?:और\\s+)?(?:फिर|उसके बाद|इसके बाद|बाद में|तब|लेकिन|तभी|अचानक|आखिरकार|अंत में)|और)\\s+`,
+    'i'
+  );
+
+  const rawBeats = prompt
+    .replace(/\b(?:scene|shot|part)\s*\d+\s*[:.-]\s*/gi, '\n')
+    .replace(/(?:^|\n)\s*(?:\d+[.)]|[-•])\s*/g, '\n')
+    .split(splitRegex)
+    .map((s) => s.replace(leadStripRegex, '').trim())
+    .filter((s) => s.split(/\s+/).length >= 2);
+
+  if (rawBeats.length <= 1) return [clean];
+  return rawBeats.slice(0, 8);
+}
+
+const LEAD_ACTOR_WORDS = [
+  'security guard', 'superhero', 'doctor', 'police', 'guard', 'king', 'raja', 'queen', 'rani',
+  'wizard', 'jadugar', 'ninja', 'astronaut', 'chef', 'farmer', 'kisan', 'teacher',
+  'rohit', 'rahul', 'amit', 'rohan', 'mohit', 'sumit', 'ramesh', 'suresh', 'vikram', 'arjun', 'kabir', 'raj',
+  'priya', 'neha', 'pooja', 'sita', 'gita', 'anjali', 'radha', 'divya', 'maya', 'john', 'sarah',
+  'ladki', 'girl', 'ladka', 'boy', 'aadmi', 'man', 'kid', 'bacha', 'robot', 'ghost', 'bhoot',
+  'cat', 'billi', 'dog', 'kutta', 'bird', 'chidiya', 'lion', 'sher', 'elephant', 'hathi', 'car', 'rocket',
+];
+
+function extractLeadActorHint(text: string): string | null {
+  const match = findEarliestKeywordMatch(text, LEAD_ACTOR_WORDS);
+  return match ? match.word : null;
+}
+
+export interface StoryGenerationOptions {
+  aspectRatio: AspectRatio;
+  duration: number;
+  autoVoice?: boolean;
+  useWebResearch?: boolean;
+  visualStyle?: VisualStyle;
+  bgmMood?: BgmMood;
+  sfxEnabled?: boolean;
+  showTitleHook?: boolean;
+  learnedConcepts?: ResearchedConcept[];
+  scenePlan?: ResearchedScenePlan;
+}
+
+export function generateStoryFromPrompt(
+  prompt: string,
+  options: StoryGenerationOptions = { aspectRatio: '16:9', duration: 6 }
+): AnimationScene {
+  const scenePlan = options.scenePlan;
+  const normalizedFull = `${normalizePromptText(prompt)} ${scenePlan?.translatedPrompt ? normalizePromptText(scenePlan.translatedPrompt) : ''}`.trim();
+  const lowerFull = normalizedFull.toLowerCase();
+  const learnedConcepts = options.learnedConcepts || [];
+  const targetRatio = detectAspectRatioFromPrompt(lowerFull, options.aspectRatio);
+  const detectedStyleRaw = detectVisualStyle(lowerFull);
+  const detectedStyle =
+    options.visualStyle ??
+    (detectedStyleRaw !== 'cartoon' ? detectedStyleRaw : (scenePlan?.visualStyleHint ?? detectedStyleRaw));
+  const rawBgm = detectBgmMood(lowerFull, undefined, detectExpression(lowerFull));
+  const detectedBgm = options.bgmMood && options.bgmMood !== 'auto'
+    ? options.bgmMood
+    : rawBgm === 'happy' && scenePlan?.bgmHint
+      ? scenePlan.bgmHint
+      : rawBgm;
+
+  const beats = splitPromptIntoStoryBeats(prompt);
+  if (beats.length <= 1) {
+    const dur = detectDurationFromPrompt(lowerFull, options.duration);
+    const base = generateSceneFromPrompt(prompt, targetRatio, dur, learnedConcepts, scenePlan);
+    const isShortTopic = prompt.trim().split(/\s+/).length < 5;
+    const voiceText =
+      isShortTopic && base.learnedTopics && base.learnedTopics.length > 0
+        ? `${prompt.trim()}. ${base.learnedTopics[0].summary}`
+        : prompt.trim();
+    const shotVoice: VoiceTrackConfig | undefined = options.autoVoice
+      ? {
+          ...DEFAULT_VOICE_CONFIG,
+          enabled: true,
+          text: voiceText.slice(0, 220),
+          emotion: detectVoiceEmotion(prompt, base),
+          character: hasAny(lowerFull, ['ladki', 'girl', 'queen', 'rani'])
+            ? 'female'
+            : hasAny(lowerFull, ['bacha', 'kid'])
+              ? 'kid'
+              : 'narrator',
+          showSubtitles: true,
+        }
+      : undefined;
+
+    const singleShot: StoryShot = {
+      id: `shot_${Date.now()}_0`,
+      title: 'Shot 1',
+      prompt,
+      duration: dur,
+      transition: 'cut',
+      environment: base.environment,
+      camera: base.camera,
+      layers: base.layers,
+      ...(shotVoice ? { voiceover: shotVoice } : {}),
+    };
+
+    return {
+      ...base,
+      aspectRatio: targetRatio,
+      visualStyle: detectedStyle,
+      bgmMood: detectedBgm,
+      bgmVolume: 0.22,
+      sfxEnabled: options.sfxEnabled ?? true,
+      showTitleHook: options.showTitleHook ?? false,
+      ...(shotVoice ? { voiceover: shotVoice } : {}),
+      shots: [singleShot],
+      activeShotIndex: 0,
+    };
+  }
+
+  // Multi-Shot Storyboard Generation with Character Consistency
+  let leadActorHint: string | null = null;
+  const collectedTopics: { title: string; summary: string }[] = [];
+  const shots: StoryShot[] = beats.map((beatText, idx) => {
+    const beatNormalized = normalizePromptText(beatText);
+    const beatLower = beatNormalized.toLowerCase();
+    const beatActor = extractLeadActorHint(beatLower);
+    const hasPronounOnly =
+      !beatActor &&
+      hasAny(beatLower, ['woh', 'wo', 'usne', 'use', 'uska', 'he', 'she', 'they', 'it']);
+
+    const augmentedPrompt =
+      leadActorHint && (hasPronounOnly || !beatActor)
+        ? `${leadActorHint} ${beatText}`
+        : beatText;
+
+    if (beatActor) {
+      leadActorHint = beatActor;
+    }
+
+    const perShotDur = detectDurationFromPrompt(beatLower, 4);
+    const generated = generateSceneFromPrompt(
+      augmentedPrompt,
+      targetRatio,
+      perShotDur,
+      learnedConcepts
+    );
+    if (generated.learnedTopics) {
+      for (const topic of generated.learnedTopics) {
+        if (!collectedTopics.some((t) => t.title === topic.title)) {
+          collectedTopics.push(topic);
+        }
+      }
+    }
+    if (!leadActorHint) {
+      const firstHuman = generated.layers.find((l) => l.kind === 'character_human');
+      if (firstHuman) leadActorHint = firstHuman.name;
+    }
+
+    const transition: ShotTransition =
+      idx === 0
+        ? 'cut'
+        : hasAny(beatLower, ['fight', 'blast', 'dhamaka', 'suddenly', 'achanak'])
+          ? 'zoom'
+          : idx % 2 === 1
+            ? 'fade'
+            : 'slide';
+
+    const voiceover: VoiceTrackConfig | undefined = options.autoVoice
+      ? {
+          ...DEFAULT_VOICE_CONFIG,
+          enabled: true,
+          text: beatText,
+          emotion: detectVoiceEmotion(beatText, generated),
+          character: hasAny(beatLower, ['ladki', 'girl', 'queen', 'rani'])
+            ? 'female'
+            : hasAny(beatLower, ['bacha', 'kid'])
+              ? 'kid'
+              : 'narrator',
+          showSubtitles: true,
+        }
+      : undefined;
+
+    return {
+      id: `shot_${Date.now()}_${idx}`,
+      title: `Shot ${idx + 1}`,
+      prompt: beatText,
+      duration: perShotDur,
+      transition,
+      environment: generated.environment,
+      camera: generated.camera,
+      layers: generated.layers,
+      ...(voiceover ? { voiceover } : {}),
+    };
   });
 
-  // Two timed expression layers create a visible worried-to-relieved patient transition.
-  const patientStory = hasAny(lower, ['मरीज़', 'मरीज', 'मरीज़', 'patient', 'mareez', 'mriz']) &&
-    hasAny(lower, ['चिंतित', 'चिन्तित', 'worried', 'anxious', 'चिंता', 'परेशान']) &&
-    hasAny(lower, ['रिपोर्ट', 'report', 'समय पर', 'time par', 'on time']) &&
-    hasAny(lower, ['राहत', 'relief', 'सुकून', 'relieved']);
-  if (patientStory) {
-    const patientIndex = generatedScene.layers.findIndex((layer) =>
-      layer.kind === 'character_human' &&
-      (layer.name.toLowerCase().includes('patient') || hasAny(lower, ['मरीज़', 'मरीज', 'मरीज़', 'mareez', 'mriz']))
-    );
-    if (patientIndex >= 0) {
-      const patient = generatedScene.layers[patientIndex];
-      const worried = {
-        ...patient,
-        id: `${patient.id}_worried`,
-        name: 'Patient - Worried',
-        props: { ...patient.props, expression: 'sad' as const },
-        keyframes: [
-          { ...patient.keyframes[0], time: 0, opacity: 1 },
-          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.52, opacity: 1 },
-          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.62, opacity: 0 },
-        ],
-      };
-      const relieved = {
-        ...patient,
-        id: `${patient.id}_relieved`,
-        name: 'Patient - Relieved',
-        zIndex: patient.zIndex + 1,
-        props: { ...patient.props, expression: 'happy' as const },
-        keyframes: [
-          { ...patient.keyframes[0], time: 0, opacity: 0 },
-          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.52, opacity: 0 },
-          { ...patient.keyframes[patient.keyframes.length - 1], time: 0.64, opacity: 1 },
-          { ...patient.keyframes[patient.keyframes.length - 1], time: 1, opacity: 1 },
-        ],
-      };
-      generatedScene.layers.splice(patientIndex, 1, worried, relieved);
-    }
-    const reportExists = generatedScene.layers.some((layer) => layer.name.toLowerCase().includes('medical report'));
-    if (!reportExists) {
-      generatedScene.layers.push({
-        id: `medical_report_${Date.now()}`,
-        name: 'Medical Report',
-        kind: 'prop_badge',
-        visible: true,
-        zIndex: 30,
-        size: 12,
-        flipX: false,
-        props: { primaryColor: '#F8FAFC', secondaryColor: '#2563EB', text: 'REPORT' },
-        keyframes: [
-          { time: 0, x: 72, y: 65, scale: 0.8, rotation: -5, opacity: 0, easing: 'linear' },
-          { time: 0.55, x: 72, y: 65, scale: 0.8, rotation: -5, opacity: 0, easing: 'easeInOut' },
-          { time: 0.7, x: 72, y: 65, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-          { time: 1, x: 72, y: 65, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-        ],
-        motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
-      });
-    }
-  }
-  // Result-delivery ending: the patient receives a phone/report and visibly
-  // changes to a relieved smile. Keep the slogan as two title lines so it fits
-  // the canvas instead of being clipped as one long text string.
-  const receivesMedicalResult =
-    hasAny(lower, ['व्यक्ति', 'आदमी', 'इंसान', 'person', 'patient', 'मरीज़', 'मरीज']) &&
-    hasAny(lower, ['रिपोर्ट', 'report', 'मोबाइल', 'mobile', 'phone']) &&
-    hasAny(lower, ['मिलती', 'मिलता', 'मिले', 'प्राप्त', 'receive', 'received', 'gets', 'delivered']) &&
-    hasAny(lower, ['सुकून', 'राहत', 'मुस्कान', 'मुस्कुर', 'smile', 'happy', 'relief', 'relieved']);
-  if (receivesMedicalResult) {
-    const personIndex = generatedScene.layers.findIndex((layer) => layer.kind === 'character_human');
-    if (personIndex >= 0) {
-      const person = generatedScene.layers[personIndex];
-      const firstFrame = person.keyframes[0];
-      const lastFrame = person.keyframes[person.keyframes.length - 1];
-      generatedScene.layers[personIndex] = {
-        ...person,
-        name: 'Person - Waiting',
-        keyframes: [
-          { ...firstFrame, time: 0, opacity: 1 },
-          { ...lastFrame, time: 0.5, opacity: 1 },
-          { ...lastFrame, time: 0.62, opacity: 0 },
-        ],
-      };
-      generatedScene.layers.push({
-        ...person,
-        id: `${person.id}_happy_result`,
-        name: 'Person - Happy with Result',
-        zIndex: person.zIndex + 2,
-        props: { ...person.props, expression: 'happy', heldItem: 'phone' },
-        keyframes: [
-          { ...firstFrame, time: 0, opacity: 0 },
-          { ...lastFrame, time: 0.52, opacity: 0 },
-          { ...lastFrame, time: 0.66, opacity: 1 },
-          { ...lastFrame, time: 1, opacity: 1 },
-        ],
-      });
-    }
-    generatedScene.layers.push({
-      id: `delivered_medical_report_${Date.now()}`,
-      name: 'Delivered Medical Report',
-      kind: 'prop_badge',
-      visible: true,
-      zIndex: 32,
-      size: 12,
-      flipX: false,
-      props: { primaryColor: '#2563EB', secondaryColor: '#FFFFFF', text: 'REPORT READY' },
-      keyframes: [
-        { time: 0, x: 76, y: 62, scale: 0.65, rotation: -5, opacity: 0, easing: 'linear' },
-        { time: 0.5, x: 76, y: 62, scale: 0.65, rotation: -5, opacity: 0, easing: 'linear' },
-        { time: 0.68, x: 76, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-        { time: 1, x: 76, y: 62, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-      ],
-      motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
-    });
-    const sloganLines = ['Home Sample Collection •', 'Fast & Accurate Reports'];
-    sloganLines.forEach((text, index) => {
-      generatedScene.layers.push({
-        id: `home_sample_slogan_${index}_${Date.now()}`,
-        name: `Home Sample Slogan ${index + 1}`,
-        kind: 'title_text',
-        visible: true,
-        zIndex: 45 + index,
-        size: 3.5,
-        flipX: false,
-        props: { primaryColor: '#FFFFFF', secondaryColor: '#0F172A', text },
-        keyframes: [
-          { time: 0, x: 50, y: 12 + index * 7, scale: 0.9, rotation: 0, opacity: 0, easing: 'linear' },
-          { time: 0.68, x: 50, y: 12 + index * 7, scale: 0.9, rotation: 0, opacity: 0, easing: 'linear' },
-          { time: 0.82, x: 50, y: 12 + index * 7, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
-          { time: 1, x: 50, y: 12 + index * 7, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
-        ],
-        motionBehavior: { idleAction: 'none', actionSpeed: 1, actionAmplitude: 0, trailEffect: 'none', squashStretch: false },
-      });
-    });
-  }
-
-  return validateAndRepairScene(generatedScene);
+  const first = shots[0];
+  return {
+    id: `scene_${Date.now()}`,
+    title: buildTitleFromPrompt(prompt),
+    prompt,
+    duration: first.duration,
+    fps: 60,
+    aspectRatio: targetRatio,
+    visualStyle: detectedStyle,
+    bgmMood: detectedBgm,
+    bgmVolume: 0.22,
+    sfxEnabled: options.sfxEnabled ?? true,
+    showTitleHook: options.showTitleHook ?? true,
+    ...(collectedTopics.length > 0 ? { learnedTopics: collectedTopics } : {}),
+    environment: first.environment,
+    camera: first.camera,
+    layers: first.layers,
+    voiceover: first.voiceover,
+    shots,
+    activeShotIndex: 0,
+    updatedAt: Date.now(),
+  };
 }
+
 function findBestTargetLayerIds(scene: AnimationScene, lower: string, selectedLayerId: string | null): string[] {
   if (selectedLayerId && scene.layers.some((l) => l.id === selectedLayerId)) {
     return [selectedLayerId];
@@ -3397,7 +4337,7 @@ export function applyMotionPromptToScene(
   prompt: string,
   selectedLayerId: string | null
 ): AnimationScene {
-  const lower = prompt.toLowerCase();
+  const lower = normalizePromptText(prompt).toLowerCase();
   const motion = parseMotionIntent(lower);
   const userColor = extractColor(lower);
   const newAtmo = detectAtmosphere(lower);
