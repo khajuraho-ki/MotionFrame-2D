@@ -428,7 +428,11 @@ export default function App() {
           cfg.text,
           result.resolvedEmotion,
           cfg.character,
-          result.resolvedLanguage
+          result.resolvedLanguage,
+          cfg.clonedVoiceId,
+          cfg.cloneStrength ?? 0.85,
+          cfg.speed,
+          () => setIsVoicePlaying(false)
         );
         return;
       }
@@ -950,7 +954,7 @@ export default function App() {
     setIsVoiceSynthesizing(true);
     try {
       const res = await ensureVoiceSynthesized(voiceover, scene);
-      if (!res) return;
+      if (!res || res.usedOfflineFallback) return;
       const wavBlob = audioBufferToWavBlob(res.buffer);
       const url = URL.createObjectURL(wavBlob);
       const a = document.createElement('a');
