@@ -139,9 +139,16 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
   // Give two explicitly related actors coordinated movement instead of
   // leaving them as independent stickers. Keep this conservative: only run
   // when the prompt clearly describes an interaction between two actors.
+  const actorMentionIndex = (layer: SceneLayer) => {
+    const names = [layer.name, layer.props.species, layer.props.style]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => findWord(t, [value.toLowerCase()]))
+      .filter((index) => index >= 0);
+    return names.length ? Math.min(...names) : Number.MAX_SAFE_INTEGER;
+  };
   const actors = layers
     .filter((layer) => ['character_human', 'animal', 'robot', 'ghost'].includes(layer.kind))
-    .sort((a, b) => a.keyframes[0].x - b.keyframes[0].x);
+    .sort((a, b) => actorMentionIndex(a) - actorMentionIndex(b) || a.keyframes[0].x - b.keyframes[0].x);
   const hasInteraction = (...words: string[]) => has(...words);
   const setActorMotion = (layer: SceneLayer, frames: SceneLayer['keyframes'], action: SceneLayer['motionBehavior']['idleAction']) => {
     const index = layers.findIndex((item) => item.id === layer.id);
