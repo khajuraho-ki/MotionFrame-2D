@@ -1,0 +1,200 @@
+name: Build Android AAB & APK (Play Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "App versionName (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+        type: string
+      version_code:
+        description: "App versionCode integer (increase for every Play Store upload)"
+        required: false
+        default: "1"
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Signed AAB & APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run quality checks
+        run: |
+          npm run validate:knowledge
+          npm run test:lexicon
+          npm run lint
+
+      - name: Build production web bundle
+        env:
+          VITE_BASE: /
+        run: npm run build
+
+      - name: Install Capacitor & generate Android project
+        run: |
+          npm install --no-save @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Generate native Android launcher icons from PWA icon
+        run: |
+          if [ -f "public/pwa-512x512.png" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
+            ICON_SRC="public/pwa-512x512.png"
+            MASK_SRC="public/pwa-maskable-512x512.png"
+            [ -f "$MASK_SRC" ] || MASK_SRC="$ICON_SRC"
+            declare -A SIZES=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
+            for DENSITY in "${!SIZES[@]}"; do
+              SZ="${SIZES[$DENSITY]}"
+              DIR="android/app/src/main/res/mipmap-${DENSITY}"
+              mkdir -p "$DIR"
+              convert "$ICON_SRC" -resize "${SZ}x${SZ}" "$DIR/ic_launcher.png"
+              convert "$MASK_SRC" -resize "${SZ}x${SZ}" "$DIR/ic_launcher_round.png"
+              FG_SZ=$(( SZ * 2 ))
+              convert "$MASK_SRC" -resize "${FG_SZ}x${FG_SZ}" "$DIR/ic_launcher_foreground.png"
+            done
+          fi
+
+      - name: Configure AndroidManifest permissions & versioning
+        env:
+          VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
+          VERSION_CODE: ${{ github.event.inputs.version_code || '1' }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            const perms = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p)) {
+                xml = xml.replace("<application", `    <uses-permission android:name="${p}" />\n\n    <application`);
+              }
+            }
+            fs.writeFileSync(manifestPath, xml);
+
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const vCode = process.env.VERSION_CODE || "1";
+            const vName = process.env.VERSION_NAME || "1.0.0";
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${vCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${vName}"`);
+            gradle = gradle.replace(/minSdkVersion\s+rootProject\.ext\.minSdkVersion/, "minSdkVersion 24");
+            fs.writeFileSync(gradlePath, gradle);
+          '
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing enabled."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets not configured; building installable debug APK + unsigned release AAB."
+          fi
+
+      - name: Inject release signing config when secrets exist
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const signingBlock = `
+                signingConfigs {
+                    release {
+                        storeFile file("release.keystore")
+                        storePassword System.getenv("KEYSTORE_PASS")
+                        keyAlias System.getenv("KEY_ALIAS")
+                        keyPassword System.getenv("KEY_PASS")
+                    }
+                }
+            `;
+            gradle = gradle.replace(/buildTypes\s*\{/, `${signingBlock}\n    buildTypes {`);
+            gradle = gradle.replace(
+              /release\s*\{/,
+              `release {\n            signingConfig signingConfigs.release`
+            );
+            fs.writeFileSync(gradlePath, gradle);
+          '
+
+      - name: Build Android App Bundle (.aab) & APK (.apk)
+        working-directory: android
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          mkdir -p ../build-outputs
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew bundleRelease assembleRelease --no-daemon
+            cp app/build/outputs/bundle/release/app-release.aab ../build-outputs/MotionFrame-release.aab
+            cp app/build/outputs/apk/release/app-release.apk ../build-outputs/MotionFrame-release.apk
+          else
+            ./gradlew bundleRelease assembleDebug --no-daemon
+            cp app/build/outputs/bundle/release/app-release.aab ../build-outputs/MotionFrame-unsigned.aab
+            cp app/build/outputs/apk/debug/app-debug.apk ../build-outputs/MotionFrame-debug.apk
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f android/app/release.keystore
+
+      - name: Upload AAB artifact (Google Play Store)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotionFrame-AAB
+          path: build-outputs/*.aab
+          retention-days: 30
+
+      - name: Upload APK artifact (Direct Install)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotionFrame-APK
+          path: build-outputs/*.apk
+          retention-days: 30

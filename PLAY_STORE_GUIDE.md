@@ -1,51 +1,54 @@
 # MotionFrame — Android App & Google Play Store Guide
 
-Ab MotionFrame me Android + Play Store ke liye saari zaroori files add ho chuki hain:
-- **PWA Manifest + Service Worker** (`vite-plugin-pwa`, offline ready, standalone app)
-- **App Icons** (`public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, `public/apple-touch-icon.png`, `public/icon.svg`, `public/favicon.ico`)
-- **In-App Install Button** (`Install App`) aur **Offline Mode Indicator**
-- **Google Play TWA files**: `twa-manifest.json` aur `public/.well-known/assetlinks.json`
-- **Android Studio / Capacitor config**: `capacitor.config.ts`
+Ab MotionFrame **Google Play Store publishing** ke liye poori tarah ready hai:
+- **GitHub Actions AAB & APK Workflow:** `.github/workflows/android-build.yml` (1 click me `.aab` + `.apk` build karta hai!)
+- **GitHub Pages Web Workflow:** `.github/workflows/deploy.yml`
+- **PWA Manifest + Service Worker:** `vite-plugin-pwa` (offline ready, standalone app)
+- **App Icons & Play Store Feature Graphic:**
+  - `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`
+  - `public/feature-graphic.png` (**1024×500 PNG** — Play Console banner ready!)
+  - `public/apple-touch-icon.png`, `public/icon.svg`, `public/favicon.ico`
+- **Play Store Mandatory Policy Pages:**
+  - `public/privacy-policy.html`
+  - `public/delete-data.html`
+- **Store Listing Copy-Paste Pack:** `play-store/STORE_LISTING.md`
+- **Google Play TWA & Capacitor Config:** `twa-manifest.json`, `public/.well-known/assetlinks.json`, `capacitor.config.ts`
+- **Release Keystore Helper:** `scripts/generate-keystore.sh`
 
 ---
 
-## Option 1: Sabse Aasan — PWABuilder se `.aab` (Play Store Ready)
-1. Pehle app ko **Publish** karein taaki aapka public HTTPS URL live ho jaye.
-2. [pwabuilder.com](https://www.pwabuilder.com) kholein aur apna live HTTPS URL dalein.
-3. **Package for stores → Android → Generate Package** click karein (Package ID: `app.motionframe.studio`).
-4. Download zip se **`.aab` (Android App Bundle)** aur **`signing.keystore`** mil jayega.
-5. **Google Play Console** me upload karein → **Setup → App Integrity → App Signing** se **SHA-256 certificate fingerprint** copy karein.
-6. Wo SHA-256 `public/.well-known/assetlinks.json` me `REPLACE_WITH_PLAY_CONSOLE_APP_SIGNING_SHA256_FINGERPRINT` ki jagah daal kar app dobara publish kar dein — isse browser address bar bilkul hat jayegi aur app 100% native dikhegi.
+## Method 1: GitHub Actions se `.aab` (Play Store) & `.apk` (Phone Install) Banana
+1. Code ko GitHub par push karein.
+2. **Unsigned APK + AAB (Turant Test karne ke liye):**
+   - GitHub repo → **Actions** tab → **Build Android AAB & APK (Play Store)** → **Run workflow** click karein.
+   - Complete hone par niche **Artifacts** se `MotionFrame-APK` (seedha phone me install karein) aur `MotionFrame-AAB` download kar lein.
+3. **Signed Release `.aab` (Google Play Store upload ke liye):**
+   - Apne computer par `bash scripts/generate-keystore.sh` chalayein → `motionframe-release.jks` banega.
+   - GitHub repo → **Settings → Secrets and variables → Actions** me ye 4 secrets add karein:
+     - `ANDROID_KEYSTORE_BASE64` (script ke output se Base64 string)
+     - `ANDROID_KEYSTORE_PASSWORD`
+     - `ANDROID_KEY_ALIAS` (`motionframe`)
+     - `ANDROID_KEY_PASSWORD`
+   - Ab dobara **Run workflow** chalayein → `version_name` (`1.0.0`) aur `version_code` (`1`) daalein.
+   - Signed **`MotionFrame-release.aab`** download karke seedha **Google Play Console** par upload kar dein!
+
+> Har naye Play Store update par `version_code` badhana zaroori hai (`1` → `2` → `3`...).
+> `motionframe-release.jks` ko kabhi Git me commit na karein aur safe backup rakhein.
 
 ---
 
-## Option 2: Bubblewrap CLI (Official Google TWA Tool)
-```bash
-npm install -g @bubblewrap/cli
-bubblewrap update
-bubblewrap build
-```
-Output me `app-release-bundle.aab` ban jayega, jise seedha Google Play Console par upload kar sakte hain.
+## Method 2: PWABuilder se Quick `.aab` (Zero Setup)
+1. App ko **Publish** karein taaki public HTTPS URL live ho jaye.
+2. [pwabuilder.com](https://www.pwabuilder.com) par live URL daalein → **Package for stores → Android → Generate Package**.
+3. Package ID: `app.motionframe.studio`.
+4. Play Console ke **App Integrity → App Signing** se SHA-256 copy karke `public/.well-known/assetlinks.json` me paste karein aur dobara publish karein.
 
 ---
 
-## Option 3: Capacitor + Android Studio (Native APK/AAB)
-Agar aap fully bundled Android Studio project chahte hain:
-```bash
-npm run build
-npm install @capacitor/core @capacitor/cli @capacitor/android
-npx cap add android
-npx cap sync android
-npx cap open android
-```
-Android Studio me **Build → Generate Signed Bundle / APK → Android App Bundle (.aab)** select karein.
-
----
-
-## Play Store Submission Checklist
-- **High-res Icon**: `public/pwa-512x512.png` (512×512 PNG — ready!)
-- **Package ID**: `app.motionframe.studio` (chahein to `twa-manifest.json` & `capacitor.config.ts` me badal sakte hain)
-- **Feature Graphic**: 1024×500 banner image upload karein
-- **Screenshots**: kam se kam 2 phone screenshots (16:9 ya 9:16)
-- **Privacy Policy URL**: Google Play Console me simple privacy policy page link add karein (local projects device ke browser storage me rehte hain)
-- **Content Rating & Data Safety**: Play Console questionnaire complete karein
+## Google Play Console Checklist
+- **Title, Short/Full Description, Data Safety & Content Rating:** `play-store/STORE_LISTING.md` se copy-paste karein.
+- **Privacy Policy URL:** `https://<YOUR-LIVE-DOMAIN>/privacy-policy.html`
+- **Data Deletion URL:** `https://<YOUR-LIVE-DOMAIN>/delete-data.html`
+- **High-Res Icon (512×512):** `public/pwa-512x512.png`
+- **Feature Graphic (1024×500):** `public/feature-graphic.png`
+- **Screenshots:** App ke kam se kam 2 phone screenshots (16:9 ya 9:16) upload karein.

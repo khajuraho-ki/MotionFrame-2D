@@ -1,4 +1,16 @@
-import type { CreateMLCEngine } from '@mlc-ai/web-llm';
+interface WebLlmProgress {
+  text?: string;
+}
+
+interface MinimalMlcEngine {
+  chat: {
+    completions: {
+      create: (opts: Record<string, unknown>) => Promise<{
+        choices?: Array<{ message?: { content?: string | null } }>;
+      }>;
+    };
+  };
+}
 
 export interface LocalScenePlan {
   actors: string[];
@@ -16,7 +28,7 @@ export interface LocalSceneAIResult {
   message: string;
 }
 
-type Engine = Awaited<ReturnType<typeof CreateMLCEngine>>;
+type Engine = MinimalMlcEngine;
 let enginePromise: Promise<Engine> | null = null;
 
 const MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
@@ -80,9 +92,15 @@ export function buildLocalScenePrompt(plan: LocalScenePlan): string {
 async function getEngine(onProgress?: (message: string) => void): Promise<Engine> {
   if (!enginePromise) {
     enginePromise = (async () => {
-      const { CreateMLCEngine } = await import('@mlc-ai/web-llm');
-      return CreateMLCEngine(MODEL_ID, {
-        initProgressCallback: (progress) => {
+      const moduleName = '@mlc-ai/web-llm';
+      const mod = (await import(/* @vite-ignore */ moduleName)) as {
+        CreateMLCEngine: (
+          modelId: string,
+          opts: { initProgressCallback?: (progress: WebLlmProgress) => void }
+        ) => Promise<Engine>;
+      };
+      return mod.CreateMLCEngine(MODEL_ID, {
+        initProgressCallback: (progress: WebLlmProgress) => {
           const text = typeof progress?.text === 'string' ? progress.text : 'AI model download/load ho raha hai…';
           onProgress?.(text.slice(0, 180));
         },
@@ -140,7 +158,7 @@ export async function understandSceneWithLocalAI(
       max_tokens: 420,
       response_format: { type: 'json_object' },
     });
-    const raw = response.choices[0]?.message?.content;
+    const raw = response.choices?.[0]?.message?.content;
     const plan = typeof raw === 'string' ? parseLocalScenePlan(raw) : null;
     if (!plan) {
       return { plan: null, enhancedPrompt: prompt, status: 'failed', message: 'Local AI ka scene plan valid nahi tha; fallback parser use hua.' };

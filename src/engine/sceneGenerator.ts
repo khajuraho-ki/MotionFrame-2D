@@ -399,15 +399,9 @@ export function generateSceneFromPrompt(
   prompt: string,
   aspectRatio: AspectRatio,
   duration: number,
-  learningGuidance = ''
+  _learningGuidance = ''
 ): AnimationScene {
-  // promptParser's fourth argument is a ResearchedConcept[] (not a guidance string).
-  // Preserve the legacy AI-understanding guidance by adding it to parser context,
-  // while keeping lexicon entity creation restricted to the user's original prompt below.
-  const parserPrompt = learningGuidance.trim()
-    ? `${prompt}\n${learningGuidance}`
-    : prompt;
-  const scene = generateBaseScene(parserPrompt, aspectRatio, duration, []);
+  const scene = generateBaseScene(prompt, aspectRatio, duration, []);
   // Only the user's actual prompt may create extra entities or trigger actions.
   // Research snippets and correction guidance are context, not scene objects.
   const withEntities = composeKnownScenario(addLexiconEntities(scene, prompt), prompt);
