@@ -84,11 +84,19 @@ function extractMonoSamples(buffer: AudioBuffer, maxSeconds = 20): {
   const maxLen = Math.min(buffer.length, Math.floor(sr * maxSeconds));
   const out = new Float32Array(maxLen);
   const chCount = Math.max(1, buffer.numberOfChannels);
+  // Normalize quiet phone recordings before VAD; otherwise the fixed RMS floor
+  // can classify an entire perfectly valid recording as silence.
   for (let c = 0; c < chCount; c++) {
     const ch = buffer.getChannelData(c);
     for (let i = 0; i < maxLen; i++) {
       out[i] += ch[i] / chCount;
     }
+  }
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  if (peak > 1e-5) {
+    const gain = Math.min(20, 0.85 / peak);
+    for (let i = 0; i < out.length; i++) out[i] *= gain;
   }
   return { samples: out, sampleRate: sr };
 }
@@ -218,7 +226,7 @@ export function analyzeAudioBufferFingerprint(buffer: AudioBuffer): AcousticFing
   }
 
   const maxRms = frameRmsList.reduce((m, r) => Math.max(m, r), 0.0001);
-  const voiceThreshold = Math.max(0.012, maxRms * 0.16);
+  const voiceThreshold = Math.max(0.003, maxRms * 0.16);
 
   const pitchSamples: number[] = [];
   const bandAccum = new Float64Array(VOICE_CLONE_BAND_FREQS.length);
@@ -299,7 +307,7 @@ export function analyzeAudioBufferFingerprint(buffer: AudioBuffer): AcousticFing
   const meanDb = rawDb.reduce((a, b) => a + b, 0) / rawDb.length;
   const bandsDb = rawDb.map((v) => Math.max(-18, Math.min(18, Number((v - meanDb).toFixed(2)))));
 
-  const pitchHz = pitchSamples.length >= 3 ? Math.round(median(pitchSamples)) : 155;
+  const pitchHz = pitchSamples.length > 0 ? Math.round(median(pitchSamples)) : 155;
   const centroidHz = centroidDen > 0 ? centroidNum / centroidDen : 1400;
   const brightness = Math.max(0, Math.min(1, (centroidHz - 650) / 2400));
 
@@ -386,8 +394,27 @@ export async function createClonedVoiceFromBlob(
 /** Combine multiple decoded TTS phrase buffers into one compact buffer for fast LTAS matching */
 export function averageFingerprintsFromBuffers(buffers: AudioBuffer[]): AcousticFingerprint | null {
   if (buffers.length === 0) return null;
-  const sampleBuf = buffers[0];
-  return analyzeAudioBufferFingerprint(sampleBuf);
+  const fingerprints = buffers
+    .map((buffer) => analyzeAudioBufferFingerprint(buffer))
+    .filter((fp) => fp.voicedDurationSec > 0);
+  if (fingerprints.length === 0) return null;
+
+  const totalWeight = fingerprints.reduce((sum, fp) => sum + fp.voicedDurationSec, 0);
+  const weighted = (pick: (fp: AcousticFingerprint) => number) =>
+    fingerprints.reduce((sum, fp) => sum + pick(fp) * fp.voicedDurationSec, 0) / totalWeight;
+  const bandsDb = VOICE_CLONE_BAND_FREQS.map((_, index) =>
+    Number(weighted((fp) => fp.bandsDb[index]).toFixed(2))
+  );
+
+  return {
+    pitchHz: Math.round(weighted((fp) => fp.pitchHz)),
+    bandsDb,
+    brightness: Number(weighted((fp) => fp.brightness).toFixed(2)),
+    warmth: Number(weighted((fp) => fp.warmth).toFixed(2)),
+    breathiness: Number(weighted((fp) => fp.breathiness).toFixed(2)),
+    paceFactor: Number(weighted((fp) => fp.paceFactor).toFixed(2)),
+    voicedDurationSec: Number(totalWeight.toFixed(2)),
+  };
 }
 
 /**
