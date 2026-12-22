@@ -214,6 +214,98 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
     ], 'none');
   }
 
+
+  // Animate a clearly named handheld object when the prompt explicitly asks
+  // someone to pick it up, pass it, receive it, or use it. This is a 2D
+  // keyframe approximation; it deliberately does not invent unspecified props.
+  const objectMatch = (() => {
+    const choices: Array<[string[], string, NonNullable<SceneLayer['props']['customShapes']>]> = [
+      [['phone', 'mobile', 'smartphone', 'मोबाइल', 'फोन'], 'phone', [
+        { shape: 'rect', cx: 0, cy: 0, w: 42, h: 66, rx: 6, fill: '#1E293B', stroke: '#0F172A', strokeWidth: 3 },
+        { shape: 'rect', cx: 0, cy: -3, w: 32, h: 48, rx: 2, fill: '#38BDF8' },
+        { shape: 'circle', cx: 0, cy: 27, r: 3, fill: '#CBD5E1' },
+      ]],
+      [['report', 'paper', 'file', 'रिपोर्ट', 'कागज', 'काग़ज़'], 'report', [
+        { shape: 'rect', cx: 0, cy: 0, w: 48, h: 62, rx: 2, fill: '#F8FAFC', stroke: '#64748B', strokeWidth: 3 },
+        { shape: 'rect', cx: 0, cy: -15, w: 28, h: 3, fill: '#2563EB' },
+        { shape: 'rect', cx: 0, cy: -4, w: 30, h: 2, fill: '#94A3B8' },
+        { shape: 'rect', cx: 0, cy: 7, w: 30, h: 2, fill: '#94A3B8' },
+      ]],
+      [['ball', 'football', ' गेंद', 'गेंद'], 'ball', [
+        { shape: 'circle', cx: 0, cy: 0, r: 25, fill: '#F97316', stroke: '#7C2D12', strokeWidth: 3 },
+        { shape: 'polygon', points: [[0,-12],[11,-4],[7,10],[-7,10],[-11,-4]], fill: '#F8FAFC', stroke: '#334155', strokeWidth: 2 },
+      ]],
+      [['book', 'notebook', 'किताब', 'पुस्तक'], 'book', [
+        { shape: 'rect', cx: 0, cy: 0, w: 48, h: 60, rx: 3, fill: '#2563EB', stroke: '#1E3A8A', strokeWidth: 3 },
+        { shape: 'rect', cx: -15, cy: 0, w: 3, h: 56, fill: '#DBEAFE' },
+      ]],
+      [['bottle', 'बोतल'], 'bottle', [
+        { shape: 'rect', cx: 0, cy: 5, w: 30, h: 48, rx: 7, fill: '#38BDF8', stroke: '#075985', strokeWidth: 3 },
+        { shape: 'rect', cx: 0, cy: -25, w: 14, h: 13, fill: '#0EA5E9', stroke: '#075985', strokeWidth: 2 },
+      ]],
+      [['gift', 'present', 'तोहफा', 'उपहार'], 'gift', [
+        { shape: 'rect', cx: 0, cy: 5, w: 48, h: 40, fill: '#F43F5E', stroke: '#9F1239', strokeWidth: 2 },
+        { shape: 'rect', cx: 0, cy: 5, w: 8, h: 40, fill: '#FDE68A' },
+        { shape: 'rect', cx: 0, cy: -18, w: 52, h: 7, fill: '#FDE68A' },
+      ]],
+    ];
+    return choices.find(([words]) => has(...words));
+  })();
+  const isGiving = has('give', 'gives', 'gave', 'giving', 'hand over', 'passes', 'pass', 'देता है', 'देती है', 'दे दिया', 'सौंपता', 'सौंपती', 'थमा');
+  const isPickingUp = has('pick up', 'picks up', 'picked up', ' उठाता', 'उठाती', 'उठाकर', 'उठा लेता', 'उठा लेती');
+  const isUsingObject = has('uses', 'use', 'using', ' इस्तेमाल', 'इस्तेमाल करता', 'इस्तेमाल करती', 'चलाता', 'चलाती');
+  if (objectMatch && actors.length >= (isGiving ? 2 : 1) && (isGiving || isPickingUp || isUsingObject)) {
+    const [objectWords, objectName, objectShapes] = objectMatch;
+    const itemActor = actors[0];
+    const itemActorIndex = layers.findIndex((item) => item.id === itemActor.id);
+    const start = itemActor.keyframes[0];
+    if (isGiving) {
+      const receiver = actors[1];
+      const receiverStart = receiver.keyframes[0];
+      const giverX = 34;
+      const receiverX = 66;
+      setActorMotion(itemActor, [
+        { ...start, time: 0, x: giverX, opacity: 1, easing: 'easeInOut' },
+        { ...start, time: 0.35, x: 39, opacity: 1, easing: 'easeOut' },
+        { ...start, time: 1, x: 39, opacity: 1, easing: 'linear' },
+      ], 'wave');
+      setActorMotion(receiver, [
+        { ...receiverStart, time: 0, x: receiverX, opacity: 1, easing: 'easeInOut' },
+        { ...receiverStart, time: 0.65, x: 61, opacity: 1, easing: 'easeOut' },
+        { ...receiverStart, time: 1, x: 61, opacity: 1, easing: 'linear' },
+      ], 'wave');
+      layers.push({
+        ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + ' Being Passed',
+          50, start.y - 10, 10, objectShapes, 12),
+        keyframes: [
+          { ...start, time: 0, x: giverX + 5, y: start.y - 10, scale: 1, rotation: -8, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 0.52, x: 50, y: start.y - 15, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 1, x: receiverX - 5, y: receiverStart.y - 10, scale: 1, rotation: 8, opacity: 1, easing: 'easeOut' },
+        ],
+      });
+    } else if (isPickingUp) {
+      const pickX = start.x + 5;
+      layers.push({
+        ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + ' Picked Up',
+          pickX, 79, 10, objectShapes, 12),
+        keyframes: [
+          { ...start, time: 0, x: pickX, y: 79, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
+          { ...start, time: 0.48, x: pickX, y: 68, scale: 1, rotation: -12, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 1, x: pickX, y: start.y - 10, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+        ],
+      });
+      if (itemActorIndex >= 0) {
+        layers[itemActorIndex] = { ...layers[itemActorIndex], motionBehavior: { ...layers[itemActorIndex].motionBehavior, idleAction: 'wave' } };
+      }
+    } else if (isUsingObject && itemActorIndex >= 0) {
+      layers[itemActorIndex] = {
+        ...layers[itemActorIndex],
+        props: { ...layers[itemActorIndex].props, heldItem: objectName },
+        motionBehavior: { ...layers[itemActorIndex].motionBehavior, idleAction: 'wave', actionAmplitude: 0.55 },
+      };
+    }
+  }
+
   return { ...scene, layers, updatedAt: Date.now() };
 }
 
