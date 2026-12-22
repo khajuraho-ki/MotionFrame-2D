@@ -241,6 +241,22 @@ assert.ok(kickedBall, 'Kick prompt should create the football');
 assert.ok(kickedBall.keyframes[3].x > kickedBall.keyframes[0].x,
   'Kicked ball should move away from the actor');
 
+const pickupThrowScene = generateSceneFromPrompt(
+  'A boy picks up a ball and throws it to a girl',
+  '16:9',
+  8,
+);
+const sequentialBall = pickupThrowScene.layers.find((layer) => layer.id === 'interaction_object_ball');
+const catchingGirl = pickupThrowScene.layers.find((layer) => layer.kind === 'character_human' && layer.props.heldItem === 'ball');
+assert.ok(sequentialBall, 'Pick-up then throw prompt should keep one continuous ball object');
+assert.equal(sequentialBall.keyframes.length, 6,
+  'Sequential pick-up and throw should animate ground, hand, and flight phases');
+assert.ok(sequentialBall.keyframes[0].y > sequentialBall.keyframes[1].y,
+  'Sequential object should first rise from the ground into the actor hand');
+assert.ok(catchingGirl, 'The receiving girl should catch and hold the thrown ball');
+assert.equal(sequentialBall.keyframes.at(-1)!.opacity, 0,
+  'Flying ball should disappear at the catch to avoid duplicate rendering');
+
 
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
 
