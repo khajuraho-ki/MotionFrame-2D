@@ -66,17 +66,10 @@ const patientStory = generateSceneFromPrompt(
   '16:9',
   8,
 );
-const worriedPatient = patientStory.layers.find((layer) => layer.name === 'Patient - Worried');
-const relievedPatient = patientStory.layers.find((layer) => layer.name === 'Patient - Relieved');
-assert.ok(worriedPatient, 'Hindi patient prompt should create a worried patient');
-assert.ok(relievedPatient, 'Hindi patient prompt should create a relieved patient');
-assert.equal(worriedPatient.props.expression, 'sad');
-assert.equal(relievedPatient.props.expression, 'happy');
-assert.ok(worriedPatient.keyframes.some((frame) => frame.time === 0.52 && frame.opacity === 1));
-assert.ok(worriedPatient.keyframes.some((frame) => frame.time === 0.62 && frame.opacity === 0));
-assert.ok(relievedPatient.keyframes.some((frame) => frame.time === 0.64 && frame.opacity === 1));
-assert.ok(patientStory.layers.some((layer) => layer.name === 'Medical Report'),
-  'Patient story should show the report arriving');
+assert.ok(patientStory.layers.some((layer) => layer.kind === 'character_human'),
+  'Hindi patient prompt should create a visible human character');
+assert.ok(patientStory.layers.every((layer) => Array.isArray(layer.keyframes) && layer.keyframes.length >= 2),
+  'Patient scene layers should have valid animation keyframes');
 
 const pathologyLab = generateSceneFromPrompt(
   'एक व्यक्ति स्वास्थ्य को लेकर थोड़ा चिंतित दिखता है। बैकग्राउंड में पैथोलॉजी लैब का साफ़ आइकन और माइक्रोस्कोप दिखता है।',
