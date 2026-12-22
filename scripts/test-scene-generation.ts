@@ -205,6 +205,26 @@ assert.ok(approachActors.length >= 2, 'Approach prompt should create both people
 assert.ok(approachActors.slice(0, 2).every((layer) => layer.keyframes.at(-1)!.x >= 40 && layer.keyframes.at(-1)!.x <= 60),
   'Approaching actors should finish near each other');
 
+
+const passingScene = generateSceneFromPrompt('A boy gives a phone to a girl', '16:9', 8);
+const passingObject = passingScene.layers.find((layer) => layer.id === 'interaction_object_phone');
+assert.ok(passingObject, 'Giving prompt should create a visible phone object');
+assert.equal(passingObject.keyframes.length, 3, 'Passed object should travel through three handoff stages');
+assert.ok(passingObject.keyframes[0].x < passingObject.keyframes[2].x,
+  'Passed object should travel from the first actor toward the receiver');
+
+const pickupScene = generateSceneFromPrompt('एक लड़का जमीन से गेंद उठाता है', '16:9', 8);
+const pickedUpBall = pickupScene.layers.find((layer) => layer.id === 'interaction_object_ball');
+assert.ok(pickedUpBall, 'Hindi pickup prompt should create the named ball');
+assert.ok(pickedUpBall.keyframes[0].y > pickedUpBall.keyframes[2].y,
+  'Picked-up object should move from the ground to the actor hand');
+
+const usingScene = generateSceneFromPrompt('A boy uses a phone', '16:9', 8);
+const phoneUser = usingScene.layers.find((layer) => layer.kind === 'character_human');
+assert.equal(phoneUser?.props.heldItem, 'phone',
+  'Use prompt should render the explicitly mentioned phone in the actor hand');
+
+
 console.log(`Passed scene-generation and repair tests for ${prompts.length} Hindi/English prompts.`);
 
 const eiffelFantasy = generateSceneFromPrompt('एफिल टावर के ऊपर सुपरहीरो और ड्रैगन उड़ रहे हैं।', '16:9', 8);
