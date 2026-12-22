@@ -256,12 +256,34 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
   const isUsingObject = has('uses', 'use', 'using', ' इस्तेमाल', 'इस्तेमाल करता', 'इस्तेमाल करती', 'चलाता', 'चलाती');
   const isThrowing = has('throw', 'throws', 'threw', 'throwing', 'toss', 'tosses', 'फेंकता', 'फेंकती', 'उछालता', 'उछालती');
   const isKicking = has('kick', 'kicks', 'kicked', 'kicking', 'मारता है', 'मारती है', 'लात मार');
-  if (objectMatch && actors.length >= (isGiving || (isThrowing && actors.length > 1) ? 2 : 1) && (isGiving || isPickingUp || isUsingObject || isThrowing || isKicking)) {
+  const isCatching = has('catch', 'catches', 'caught', 'catching', 'पकड़ता', 'पकड़ती', 'पकड़कर', 'थामता', 'थामती');
+  if (objectMatch && actors.length >= (isGiving || (isThrowing && actors.length > 1) ? 2 : 1) && (isGiving || isPickingUp || isUsingObject || isThrowing || isKicking || isCatching)) {
     const [objectWords, objectName, objectShapes] = objectMatch;
     const itemActor = actors[0];
     const itemActorIndex = layers.findIndex((item) => item.id === itemActor.id);
     const start = itemActor.keyframes[0];
-    if (isThrowing || isKicking) {
+    if (isCatching && !isThrowing && !isKicking && !isPickingUp && !isGiving) {
+      // A standalone catch brings the named object into the actor's hands.
+      const catchX = Math.max(6, start.x - 34);
+      const handX = start.x + 6;
+      const handY = start.y - 12;
+      layers.push({
+        ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + ' Caught',
+          (catchX + handX) / 2, handY - 14, 10, objectShapes, 12),
+        keyframes: [
+          { ...start, time: 0, x: catchX, y: handY - 12, scale: 0.9, rotation: -35, opacity: 1, easing: 'easeIn' },
+          { ...start, time: 0.55, x: catchX + (handX - catchX) * 0.72, y: handY - 20, scale: 1, rotation: 150, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 1, x: handX, y: handY, scale: 0.95, rotation: 360, opacity: 0, easing: 'easeOut' },
+        ],
+      });
+      if (itemActorIndex >= 0) {
+        layers[itemActorIndex] = {
+          ...layers[itemActorIndex],
+          props: { ...layers[itemActorIndex].props, heldItem: objectName, heldItemLabel: objectName },
+          motionBehavior: { ...layers[itemActorIndex].motionBehavior, idleAction: 'wave', actionAmplitude: 0.5 },
+        };
+      }
+    } else if (isThrowing || isKicking) {
       const receiver = isThrowing && actors.length > 1 ? actors[1] : undefined;
       const receiverStart = receiver?.keyframes[0];
       const fromX = start.x + 6;
