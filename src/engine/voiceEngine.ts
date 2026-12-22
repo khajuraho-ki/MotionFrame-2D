@@ -965,14 +965,21 @@ export function speakWithBrowserFallback(
   text: string,
   emotion: ResolvedVoiceEmotion,
   character: VoiceCharacter,
-  language: 'hi' | 'en'
+  language: 'hi' | 'en',
+  clonedVoiceId?: string,
+  cloneStrength = 0.85,
+  speed = 1,
+  onEnd?: () => void
 ) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   const voices = window.speechSynthesis.getVoices();
   const preferredVoice =
-    voices.find((v) => v.lang.toLowerCase().startsWith(language === 'hi' ? 'hi' : 'en-in')) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith(language === 'hi' ? 'hi-in' : 'en-in')) ||
     voices.find((v) => v.lang.toLowerCase().startsWith(language));
   if (preferredVoice) utter.voice = preferredVoice;
   utter.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
@@ -986,13 +993,20 @@ export function speakWithBrowserFallback(
         : emotion === 'happy' || emotion === 'laughing'
           ? 1.2
           : 1.0;
-  utter.pitch = Math.min(2, Math.max(0.5, charPitch * emotionPitch));
-  utter.rate =
+  const clone = getClonedVoiceById(clonedVoiceId);
+  const strength = Math.max(0, Math.min(1, cloneStrength));
+  const clonePitchRatio = clone ? Math.pow(clone.pitchHz / 155, strength) : 1;
+  utter.pitch = Math.min(2, Math.max(0.5, charPitch * emotionPitch * clonePitchRatio));
+  const emotionRate =
     emotion === 'crying' || emotion === 'sad'
       ? 0.82
       : emotion === 'angry' || emotion === 'scared'
         ? 1.12
         : 1.0;
+  const clonePace = clone ? 1 + (clone.paceFactor - 1) * strength : 1;
+  utter.rate = Math.min(1.6, Math.max(0.6, speed * emotionRate * clonePace));
+  utter.onend = () => onEnd?.();
+  utter.onerror = () => onEnd?.();
   window.speechSynthesis.speak(utter);
 }
 
