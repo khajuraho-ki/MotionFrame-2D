@@ -254,12 +254,43 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
   const isGiving = has('give', 'gives', 'gave', 'giving', 'hand over', 'passes', 'pass', 'देता है', 'देती है', 'दे दिया', 'सौंपता', 'सौंपती', 'थमा');
   const isPickingUp = has('pick up', 'picks up', 'picked up', ' उठाता', 'उठाती', 'उठाकर', 'उठा लेता', 'उठा लेती');
   const isUsingObject = has('uses', 'use', 'using', ' इस्तेमाल', 'इस्तेमाल करता', 'इस्तेमाल करती', 'चलाता', 'चलाती');
-  if (objectMatch && actors.length >= (isGiving ? 2 : 1) && (isGiving || isPickingUp || isUsingObject)) {
+  const isThrowing = has('throw', 'throws', 'threw', 'throwing', 'toss', 'tosses', 'फेंकता', 'फेंकती', 'उछालता', 'उछालती');
+  const isKicking = has('kick', 'kicks', 'kicked', 'kicking', 'मारता है', 'मारती है', 'लात मार');
+  if (objectMatch && actors.length >= (isGiving || (isThrowing && actors.length > 1) ? 2 : 1) && (isGiving || isPickingUp || isUsingObject || isThrowing || isKicking)) {
     const [objectWords, objectName, objectShapes] = objectMatch;
     const itemActor = actors[0];
     const itemActorIndex = layers.findIndex((item) => item.id === itemActor.id);
     const start = itemActor.keyframes[0];
-    if (isGiving) {
+    if (isThrowing || isKicking) {
+      const receiver = isThrowing && actors.length > 1 ? actors[1] : undefined;
+      const receiverStart = receiver?.keyframes[0];
+      const fromX = start.x + 6;
+      const toX = receiverStart ? receiverStart.x - 6 : Math.min(92, start.x + 38);
+      const fromY = isKicking ? start.y + 5 : start.y - 12;
+      const toY = isKicking ? fromY + 4 : (receiverStart?.y ?? start.y) - 12;
+      setActorMotion(itemActor, [
+        { ...start, time: 0, x: start.x, opacity: 1, easing: 'easeInOut' },
+        { ...start, time: 0.22, x: start.x + 2, rotation: isKicking ? -8 : 0, opacity: 1, easing: 'easeOut' },
+        { ...start, time: 1, x: start.x + 2, rotation: 0, opacity: 1, easing: 'linear' },
+      ], isKicking ? 'run' : 'wave');
+      if (receiver && receiverStart) {
+        setActorMotion(receiver, [
+          { ...receiverStart, time: 0, opacity: 1, easing: 'linear' },
+          { ...receiverStart, time: 0.72, x: receiverStart.x - 2, opacity: 1, easing: 'easeOut' },
+          { ...receiverStart, time: 1, x: receiverStart.x - 2, opacity: 1, easing: 'linear' },
+        ], 'wave');
+      }
+      layers.push({
+        ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + (isKicking ? ' Kicked' : ' Thrown'),
+          (fromX + toX) / 2, fromY - 12, 10, objectShapes, 12),
+        keyframes: [
+          { ...start, time: 0, x: fromX, y: fromY, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 0.38, x: fromX + (toX - fromX) * 0.38, y: fromY - (isKicking ? 8 : 22), scale: 1.05, rotation: 110, opacity: 1, easing: 'easeIn' },
+          { ...start, time: 0.72, x: fromX + (toX - fromX) * 0.72, y: fromY - (isKicking ? 2 : 15), scale: 1, rotation: 230, opacity: 1, easing: 'easeInOut' },
+          { ...start, time: 1, x: toX, y: toY, scale: 0.95, rotation: 360, opacity: 1, easing: 'easeOut' },
+        ],
+      });
+    } else if (isGiving) {
       const receiver = actors[1];
       const receiverStart = receiver.keyframes[0];
       const giverX = 34;
