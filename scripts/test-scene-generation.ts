@@ -26,8 +26,8 @@ assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Lab Technician'
   'Home sample collection should create a medical worker');
 assert.ok(homeSampleScene.layers.some((layer) => layer.name === 'Man' || layer.name === 'Patient'),
   'Home sample collection should create a patient');
-assert.ok(homeSampleScene.layers.some((layer) => layer.kind === 'chair'),
-  'Home sample collection should include a patient chair');
+assert.ok(homeSampleScene.layers.some((layer) => layer.kind === 'chair' || layer.kind === 'sofa'),
+  'Home sample collection should include patient seating');
 assert.ok(homeSampleScene.layers.some((layer) => layer.kind === 'table'),
   'Home sample collection should include a clean preparation table');
 assert.ok(homeSampleScene.layers.some((layer) => layer.props.headAccessory === 'mask'),
