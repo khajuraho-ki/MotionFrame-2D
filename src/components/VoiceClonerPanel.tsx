@@ -60,7 +60,7 @@ export function VoiceClonerPanel({
       setVoices(next);
       onSelectVoice(profile.id);
       setVoiceName('');
-      setSuccessMsg(`Cloned "${profile.name}" (${profile.pitchHz} Hz · ${profile.toneLabel})`);
+      setSuccessMsg(`Voice profile saved: "${profile.name}" (${profile.pitchHz} Hz · ${profile.toneLabel})`);
       window.setTimeout(() => setSuccessMsg(null), 3200);
     } catch (err) {
       setErrorMsg(
@@ -110,7 +110,8 @@ export function VoiceClonerPanel({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const supportedMime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((mime) => MediaRecorder.isTypeSupported(mime));
+      const recorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
       recorderRef.current = recorder;
 
       recorder.ondataavailable = (ev) => {
@@ -119,7 +120,7 @@ export function VoiceClonerPanel({
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
-        const mime = recorder.mimeType || 'audio/webm';
+        const mime = recorder.mimeType || chunksRef.current[0]?.type || 'application/octet-stream';
         const blob = new Blob(chunksRef.current, { type: mime });
         if (blob.size > 0) {
           void processVoiceBlob(blob, `My Voice ${voices.length + 1}`);
@@ -156,7 +157,7 @@ export function VoiceClonerPanel({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
           <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Voice Cloner (Free)</span>
+          <span>Voice Match (Free)</span>
         </div>
         {selectedVoice && (
           <button
@@ -296,7 +297,7 @@ export function VoiceClonerPanel({
       )}
 
       <p className="text-[10px] leading-snug text-slate-500">
-        Offline acoustic clone (pitch, tone & timbre match) — bina API, bilkul free.
+        Free acoustic voice match: sample se pitch, tone aur speaking pace estimate hota hai. Yeh exact identity cloning nahi hai; video export ke liye server TTS zaroori hai.
       </p>
     </div>
   );
