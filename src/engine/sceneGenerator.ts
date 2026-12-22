@@ -323,13 +323,20 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
         { ...receiverStart, time: 0.65, x: 61, opacity: 1, easing: 'easeOut' },
         { ...receiverStart, time: 1, x: 61, opacity: 1, easing: 'linear' },
       ], 'wave');
+      const receiverIndex = layers.findIndex((item) => item.id === receiver.id);
+      if (receiverIndex >= 0) {
+        layers[receiverIndex] = {
+          ...layers[receiverIndex],
+          props: { ...layers[receiverIndex].props, heldItem: objectName, heldItemLabel: objectName },
+        };
+      }
       layers.push({
         ...scenarioProp('interaction_object_' + objectName, objectName[0].toUpperCase() + objectName.slice(1) + ' Being Passed',
           50, start.y - 10, 10, objectShapes, 12),
         keyframes: [
           { ...start, time: 0, x: giverX + 5, y: start.y - 10, scale: 1, rotation: -8, opacity: 1, easing: 'easeInOut' },
           { ...start, time: 0.52, x: 50, y: start.y - 15, scale: 1, rotation: 0, opacity: 1, easing: 'easeInOut' },
-          { ...start, time: 1, x: receiverX - 5, y: receiverStart.y - 10, scale: 1, rotation: 8, opacity: 1, easing: 'easeOut' },
+          { ...start, time: 1, x: receiverX - 5, y: receiverStart.y - 10, scale: 1, rotation: 8, opacity: 0, easing: 'easeOut' },
         ],
       });
     } else if (isPickingUp) {
@@ -340,11 +347,15 @@ function composeKnownScenario(scene: AnimationScene, prompt: string): AnimationS
         keyframes: [
           { ...start, time: 0, x: pickX, y: 79, scale: 1, rotation: 0, opacity: 1, easing: 'linear' },
           { ...start, time: 0.48, x: pickX, y: 68, scale: 1, rotation: -12, opacity: 1, easing: 'easeInOut' },
-          { ...start, time: 1, x: pickX, y: start.y - 10, scale: 1, rotation: 0, opacity: 1, easing: 'easeOut' },
+          { ...start, time: 1, x: pickX, y: start.y - 10, scale: 1, rotation: 0, opacity: 0, easing: 'easeOut' },
         ],
       });
       if (itemActorIndex >= 0) {
-        layers[itemActorIndex] = { ...layers[itemActorIndex], motionBehavior: { ...layers[itemActorIndex].motionBehavior, idleAction: 'wave' } };
+        layers[itemActorIndex] = {
+          ...layers[itemActorIndex],
+          props: { ...layers[itemActorIndex].props, heldItem: objectName, heldItemLabel: objectName },
+          motionBehavior: { ...layers[itemActorIndex].motionBehavior, idleAction: 'wave' },
+        };
       }
     } else if (isUsingObject && itemActorIndex >= 0) {
       layers[itemActorIndex] = {
