@@ -2,12 +2,7 @@ import * as ort from 'onnxruntime-web/webgpu';
 
 const MODEL_BASE = 'https://huggingface.co/king46/F5-Hindi-onnx-fp16/resolve/main';
 const CACHE_NAME = 'chuha-ai-f5-hindi-onnx-v1';
-const MODEL_FILES = [
-  { key: 'preprocess', name: 'F5_Preprocess.onnx', bytes: 35_336_704 },
-  { key: 'transformer', name: 'F5_Transformer.onnx', bytes: 306_290_278 },
-  { key: 'decoder', name: 'F5_Decode.onnx', bytes: 58_405_683 },
-  { key: 'vocab', name: 'vocab.txt', bytes: 355 },
-] as const;
+
 
 type ModelKey = (typeof MODEL_FILES)[number]['key'];
 type WorkerRequest =
@@ -84,6 +79,8 @@ async function loadModels(id: number): Promise<void> {
   if (loadingPromise) return loadingPromise;
 
   loadingPromise = (async () => {
+    await Promise.all(Object.values(sessions).map((session) => session?.release()));
+    sessions = {};
     await ensureWebGpuFp16();
     const options: ort.InferenceSession.SessionOptions = {
       executionProviders: [{ name: 'webgpu', device: gpuDevice as any, powerPreference: 'high-performance' }],
