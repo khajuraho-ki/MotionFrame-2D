@@ -32,7 +32,6 @@ import type {
 import type { StoryGenerationOptions } from '../engine/promptParser';
 import type { LocalLlmProgress } from '../engine/localLlmClient';
 import { DEFAULT_VOICE_CONFIG, resolveVoiceEmotion } from '../engine/voiceEngine';
-import { VoiceClonerPanel } from './VoiceClonerPanel';
 
 type EngineMode = 'local' | 'browser' | 'cloud';
 
@@ -208,7 +207,6 @@ export function PromptSidebar({
   onDownloadVoiceAudio,
 }: PromptSidebarProps) {
   const [mode, setMode] = useState<'create' | 'move' | 'voice'>('create');
-  const [voiceToolMode, setVoiceToolMode] = useState<'tts' | 'clone'>('tts');
   const [promptText, setPromptText] = useState('');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [voiceAppliedFlash, setVoiceAppliedFlash] = useState(false);
@@ -351,25 +349,7 @@ export function PromptSidebar({
 
         {mode === 'voice' ? (
           <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-0.5">
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0B0D12] p-1">
-              <button type="button" onClick={() => setVoiceToolMode('tts')}
-                className={`rounded-md px-2 py-2 text-xs font-semibold ${voiceToolMode === 'tts' ? 'bg-[#1D2230] text-white' : 'text-slate-400'}`}>
-                <Volume2 className="mr-1 inline h-3.5 w-3.5" /> Text to Voice
-              </button>
-              <button type="button" onClick={() => setVoiceToolMode('clone')}
-                className={`rounded-md px-2 py-2 text-xs font-semibold ${voiceToolMode === 'clone' ? 'bg-[#1D2230] text-white' : 'text-slate-400'}`}>
-                <Mic className="mr-1 inline h-3.5 w-3.5" /> Voice Cloner
-              </button>
-            </div>
-            {voiceToolMode === 'clone' ? (
-              <VoiceClonerPanel
-                selectedVoiceId={voiceConfig.clonedVoiceId}
-                cloneStrength={voiceConfig.cloneStrength ?? 0.85}
-                onSelectVoice={(clonedVoiceId) => patchVoice({ clonedVoiceId })}
-                onChangeStrength={(cloneStrength) => patchVoice({ cloneStrength })}
-              />
-            ) : (
-              <>
+            <>
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-300 font-medium">Emotional Dialogue / Script</span>
               <span className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] capitalize text-[#FF856B]">
@@ -532,9 +512,7 @@ export function PromptSidebar({
                   ) : (
                     <>
                       <Volume2 className="h-4 w-4" />
-                      {voiceConfig.clonedVoiceId
-                        ? 'Preview Cloned Voice'
-                        : 'Preview Emotional Voice'}
+                      Preview Emotional Voice
                     </>
                   )}
                 </button>
@@ -594,8 +572,7 @@ export function PromptSidebar({
                 ))}
               </div>
             </div>
-              </>
-            )}
+            </>
           </div>
         ) : (
           <>
