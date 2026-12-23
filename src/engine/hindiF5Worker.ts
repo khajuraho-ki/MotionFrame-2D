@@ -180,8 +180,8 @@ async function runInference(id: number, referenceAudio: Float32Array, referenceT
     throw new Error('Reference voice 3 से 12 सेकंड की होनी चाहिए।');
   }
 
-  const refText = referenceText.trim();
-  const genText = text.trim();
+  const refText = referenceText.trim().normalize('NFC').replace(/\\s+/g, ' ');
+  const genText = text.trim().normalize('NFC').replace(/\\s+/g, ' ');
   if (!refText || !genText) throw new Error('Reference transcript और नया हिंदी text दोनों भरें।');
   await ensureWebGpuFp16();
   await loadVocabulary(id);
