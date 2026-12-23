@@ -1,7 +1,0 @@
-torch>=2.0.0
-torchaudio>=2.0.0
-f5-tts @ git+https://github.com/rumourscape/F5-TTS.git
-Flask>=3.0.0
-soundfile>=0.12.1
-huggingface_hub>=0.24.0
-numpy<=1.26.4
