@@ -1,56 +1,42 @@
-# Chuha AI — Mobile-only Hindi voice cloning plan
+# Chuha AI — Mobile-only Hindi voice cloning
 
 ## Product target
-- Android app and mobile browser website are both first-class targets.
-- No Windows desktop setup, no Python companion server, no localhost HTTP service.
-- No paid inference API and no English TTS checkpoint.
-- Reference recordings and generated speech stay on the phone.
+- Android app and mobile browser website.
+- No Windows desktop setup, Python companion server, localhost inference service, or paid speech API.
+- Reference audio and generated speech stay on the phone.
+- Keep normal Text to Voice separate from reference-conditioned Voice Cloner.
 
-## Shared inference design
-The UI must call a platform-neutral `HindiVoiceRuntime` interface. It accepts a reference audio clip, its exact Devanagari transcript, and new Devanagari text, then returns WAV/PCM audio.
+## Selected Hindi model
+- Base: SPRINGLab/F5-Hindi-24KHz (151M parameters, Hindi, CC-BY-4.0).
+- ONNX graphs: king46/F5-Hindi-onnx-fp16.
+- Required graphs: F5_Preprocess, F5_Transformer, F5_Decode; tokenizer: vocab.txt.
+- Published pack size: approximately 382 MiB. It is downloaded on demand and is not bundled into APK/AAB.
+- The upstream ONNX author's published benchmark is CUDA on a desktop GTX 1650 with 15 GB system RAM. It is not evidence of 4 GB Android compatibility.
 
-### Mobile website
-- Run inference inside the browser with ONNX Runtime Web.
-- Prefer WebGPU when available; use WASM CPU fallback only when the model is supported and device memory permits.
-- Cache model assets locally after explicit user download.
-- Explain model size, storage and compatibility before downloading.
+## Implemented application path
+- `src/engine/hindiF5Runtime.ts`: local file decode, mono conversion, 24 kHz resampling, worker lifecycle and WAV encoding.
+- `src/engine/hindiF5Worker.ts`: Cache Storage model download, FP16 WebGPU session creation, character vocabulary validation, F5 preprocess → 16-step transformer → decoder.
+- `src/components/HindiVoiceClonePanel.tsx`: local reference audio, manually supplied Hindi transcript, generation text, speaker permission confirmation, progress, playback and WAV download.
+- No ASR model is downloaded. No English voice model is downloaded.
+- No network request contains reference audio, transcript or generated audio. Network access is only for the model graph files and vocabulary.
+- Existing Text to Voice is kept separate. Legacy pitch/EQ matching is no longer described or used as actual voice cloning.
 
-### Android app
-- Use the same exported model assets with ONNX Runtime Android.
-- Prefer NNAPI/XNNPACK where compatible, with CPU fallback.
-- Keep inference local; do not call a remote speech-generation endpoint.
-- Package only runtime and app code; download large model assets on demand to avoid oversized APK/AAB.
+## Device gates
+- Require at least 4.0 GB reported physical RAM (Android native plugin) or browser-reported deviceMemory. If RAM is unavailable, fail closed.
+- Require WebGPU with `shader-f16`. The current published graphs are FP16; there is no validated WASM CPU fallback.
+- Require at least 500 MB estimated free browser storage before attempting generation.
+- A 4 GB RAM value is only an eligibility floor, not a guarantee of available memory. The actual ONNX package is large and inference creates large intermediate tensors.
+- If WebGPU/FP16 is absent, do not download the model. Keep Text to Voice available.
+- Android System WebView may not expose the same WebGPU capabilities as Chrome; verify on target devices.
 
-## Critical model-export gate
-The SPRINGLab/F5-Hindi-24KHz checkpoint is a PyTorch/Safetensors research checkpoint, not a ready-to-run ONNX bundle. F5-TTS also needs its inference pipeline and Vocos decoder. Do not claim mobile voice cloning works until all of these are exported, validated and benchmarked:
-1. Hindi F5 model ONNX export with required dynamic inputs.
-2. Vocos decoder export or a compatible mobile decoder.
-3. Exact tokenizer/vocabulary and text-normalization parity.
-4. Reference-audio preprocessing and speaker-conditioning parity.
-5. Numerical/audio quality checks against the original Hindi checkpoint.
-6. Android-device memory, speed and thermal tests.
-7. Mobile Chrome WebGPU/WASM tests on real phones.
+## Required release validation (not yet completed)
+1. Confirm ONNX graph input/output signatures match the JS runtime and compare output against the upstream Python implementation.
+2. Run `npm run lint` and `npm run build`.
+3. Test on physical 4 GB, 6 GB and 8 GB Android phones; record RAM/GPU memory, latency, thermal behavior and failure rate.
+4. Verify current Android Chrome and Capacitor Android WebView support WebGPU FP16.
+5. Verify offline generation after model download and inspect network traffic to prove reference audio/transcript never leave device.
+6. Validate Hindi characters, conjuncts, nukta, numbers, punctuation, reference transcript accuracy and audio continuity.
+7. Test interrupted downloads, storage quota errors, worker crashes and out-of-memory recovery.
 
-If the F5 pipeline cannot be exported reliably, evaluate another permissively licensed Hindi model with mobile support. Do not silently substitute ordinary Hindi TTS or acoustic pitch matching and call it voice cloning.
-
-## Current state — important
-- No Python companion server or localhost inference endpoint is part of this architecture.
-- The current Voice Cloner UI only checks device RAM and reports readiness. It does not record reference audio, load a model, run inference, or generate cloned speech.
-- Acoustic fingerprint / Voice Match analysis is not true voice cloning.
-- No Hindi mobile ONNX runtime and model bundle have been integrated or validated. Real mobile voice cloning is not yet implemented.
-- Do not create APK/AAB builds or large CI artifacts unless explicitly requested.
-
-## RAM eligibility policy
-- Voice Clone is eligible only when the device reports at least 4.0 decimal GB RAM. This is an eligibility floor, not a performance guarantee.
-- Android reads physical total RAM through a Capacitor plugin using `ActivityManager.MemoryInfo.totalMem`.
-- Mobile browsers use the privacy-rounded `navigator.deviceMemory`. If unavailable, fail closed: do not offer/download the clone model.
-- Below 4 GB, or when RAM cannot be measured, do not offer/download clone assets; retain normal Text to Voice.
-- Before any future model download, also check free storage and available memory, then stop safely under memory pressure.
-- Model assets are never bundled into APK/AAB; download on demand only after export and validation.
-
-## Acceptance criteria
-- Same reference recording and Hindi transcript work in Android app and mobile Chrome.
-- Airplane-mode generation works after model download.
-- No request sends voice audio or transcript to a server.
-- Unsupported devices/runtimes receive a clear explanation, not a generic network error.
-- Only Hindi model assets are downloaded.
+## Non-negotiable
+Do not call a pitch/EQ filter or ordinary TTS output a voice clone. Do not claim production readiness until the mobile acceptance tests above pass. Do not create APK/AAB artifacts unless explicitly requested.
