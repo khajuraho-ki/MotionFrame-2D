@@ -4,12 +4,6 @@ import type {
   VoiceEmotion,
   VoiceTrackConfig,
 } from '../types/animation';
-import {
-  VOICE_CLONE_BAND_FREQS,
-  averageFingerprintsFromBuffers,
-  computeCloneTransferEqDb,
-  getClonedVoiceById,
-} from './voiceCloner';
 
 export type ResolvedVoiceEmotion = Exclude<VoiceEmotion, 'auto'>;
 
@@ -603,10 +597,9 @@ export async function synthesizeEmotionalVoiceBuffer(
   if (phrases.length === 0) return null;
 
   const profile = getEmotionAudioProfile(resolvedEmotion, config.emotionIntensity);
-  const clonedVoice = getClonedVoiceById(config.clonedVoiceId);
-  const cloneStrength = Math.max(0.2, Math.min(1, config.cloneStrength ?? 0.85));
-
-  const charSemitones = clonedVoice ? 0 : getCharacterSemitones(config.character);
+  // Reference-conditioned voice cloning is handled only by the separate Hindi ONNX runtime.
+  // Never label pitch/EQ changes on a normal TTS voice as voice cloning.
+  const charSemitones = getCharacterSemitones(config.character);
   const preliminarySemitones = charSemitones + config.pitchShift + profile.pitchSemitones;
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -644,43 +637,17 @@ export async function synthesizeEmotionalVoiceBuffer(
     await decodeCtx.close().catch(() => {});
   }
 
-  // Measure real TTS base fingerprint and compute exact pitch + 10-band timbre transfer
-  let clonePitchOffset = 0;
-  let cloneEqGainsDb: number[] | null = null;
-  let cloneBreathBoostDb = 0;
-  let cloneWarmthDrive = 0;
-  let clonePaceBlend = 1;
-
-  if (clonedVoice && !usedOfflineFallback) {
-    const ttsFp = averageFingerprintsFromBuffers(decodedPhrases.map((d) => d.buffer));
-    if (ttsFp) {
-      const rawSemis = 12 * Math.log2(clonedVoice.pitchHz / Math.max(70, ttsFp.pitchHz));
-      clonePitchOffset = Math.max(-8.5, Math.min(8.5, rawSemis * cloneStrength));
-      cloneEqGainsDb = computeCloneTransferEqDb(clonedVoice, ttsFp, cloneStrength);
-      cloneBreathBoostDb = Math.max(
-        -3,
-        Math.min(5.5, (clonedVoice.breathiness - ttsFp.breathiness) * 9 * cloneStrength)
-      );
-      cloneWarmthDrive = Math.max(
-        0,
-        (clonedVoice.warmth - ttsFp.warmth) * 14 * cloneStrength
-      );
-      clonePaceBlend = 1 + (clonedVoice.paceFactor - 1) * cloneStrength * 0.7;
-    }
-  }
-
   const totalSemitones =
     charSemitones +
-    clonePitchOffset +
     config.pitchShift +
-    profile.pitchSemitones * (clonedVoice ? 0.75 : 1);
+    profile.pitchSemitones;
 
-  const targetSpeed = config.speed * clonePaceBlend;
+  const targetSpeed = config.speed;
   // Balance playbackRate so pitch matches target speaker + emotion while keeping speed natural
   const pitchRatio = Math.pow(2, totalSemitones / 12);
   const clampedRate = Math.min(
     1.45,
-    Math.max(0.7, targetSpeed * profile.rateFactor * Math.pow(pitchRatio, clonedVoice ? 0.28 : 0.35))
+    Math.max(0.7, targetSpeed * profile.rateFactor * Math.pow(pitchRatio, 0.35))
   );
   // Remaining pitch adjustment goes into detune (cents) for natural timbre matching!
   const remainingPitchSemitones =
@@ -755,30 +722,9 @@ export async function synthesizeEmotionalVoiceBuffer(
 
   let tailInput: AudioNode = eq;
 
-  // Apply 10-band formant/timbre spectral EQ transfer when a cloned voice is active
-  if (cloneEqGainsDb) {
-    for (let b = 0; b < VOICE_CLONE_BAND_FREQS.length; b++) {
-      const gainDb = cloneEqGainsDb[b];
-      if (Math.abs(gainDb) < 0.25) continue;
-      const bandFilter = offline.createBiquadFilter();
-      bandFilter.type = 'peaking';
-      bandFilter.frequency.value = VOICE_CLONE_BAND_FREQS[b];
-      bandFilter.Q.value = 1.65;
-      bandFilter.gain.value = gainDb;
-      tailInput.connect(bandFilter);
-      tailInput = bandFilter;
-    }
-    if (Math.abs(cloneBreathBoostDb) >= 0.4) {
-      const airShelf = offline.createBiquadFilter();
-      airShelf.type = 'highshelf';
-      airShelf.frequency.value = 5200;
-      airShelf.gain.value = cloneBreathBoostDb;
-      tailInput.connect(airShelf);
-      tailInput = airShelf;
-    }
-  }
+  let tailInput: AudioNode = eq;
 
-  const totalDrive = profile.driveAmount + cloneWarmthDrive;
+  const totalDrive = profile.driveAmount;
   if (totalDrive > 0.5) {
     const shaper = offline.createWaveShaper();
     shaper.curve = createDistortionCurve(totalDrive);
@@ -915,7 +861,6 @@ export async function synthesizeEmotionalVoiceBuffer(
     resolvedLanguage,
     subtitleSegments,
     usedOfflineFallback,
-    appliedCloneName: clonedVoice?.name,
   };
 }
 
