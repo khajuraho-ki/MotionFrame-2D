@@ -5,6 +5,7 @@ This local companion engine uses SPRINGLab/F5-Hindi-24KHz (151M parameter Hindi 
 ## Requirements
 - Windows 10/11 or Linux; Python 3.10 recommended.
 - Internet for first dependency/model download; several GB free disk for PyTorch, model cache and vocoder.
+- FFmpeg installed and available on PATH (needed to decode browser WebM/MP4 recordings). On Windows, install FFmpeg and reopen PowerShell; on Ubuntu/Debian run `sudo apt install ffmpeg`.
 - CUDA GPU recommended; CPU mode is supported but can be slow.
 
 ## Install (PowerShell)
@@ -18,8 +19,8 @@ python voice-clone-hi/server.py
 
 First run fetches the Hindi checkpoint and vocabulary plus the language-independent Vocos decoder. No Whisper/ASR model is loaded; type the exact Hindi transcript yourself.
 
-Use a clean 5–15 second voice sample. Both the transcript and new text must be Devanagari Hindi. Service binds only to 127.0.0.1:8765. Check /health; POST multipart fields reference_audio, reference_text, and text to /clone for a WAV response.
+Open Chuha AI on the same computer after starting the server. Use a clean 5–15 second voice sample with a matching Devanagari Hindi transcript, then enter the new Hindi text. The UI calls the local service at 127.0.0.1:8765 and plays/downloads the generated WAV.
 
-Important: this is a local companion service on the user's computer. GitHub Pages cannot run Python on its hosting server. Browser UI integration and end-to-end audio testing remain outstanding.
+Important: this is a local companion service on the user's computer. GitHub Pages cannot run Python on its hosting server. The UI and server code are connected, but real audio generation still needs a local installation and end-to-end test. The current UI does not yet insert generated audio into the video timeline.
 
 Attribution: Hindi checkpoint by SPRING Lab, IIT Madras (CC-BY-4.0); F5-TTS inference implementation (MIT).
