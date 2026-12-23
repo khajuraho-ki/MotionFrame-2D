@@ -34,8 +34,8 @@ The current SPRINGLab/F5-Hindi-24KHz checkpoint is a PyTorch/Safetensors researc
 If the F5 pipeline cannot be exported reliably, evaluate a different permissively licensed Hindi voice-cloning model that already supports ONNX/mobile. Do not silently substitute ordinary Hindi TTS or acoustic pitch matching and call it voice cloning.
 
 ## Current state
-- Existing `voice-clone-hi/server.py` is a desktop Python prototype only and is not part of the mobile product path.
-- Existing web panel currently calls `127.0.0.1:8765`; that path is invalid for the intended Android app/mobile website architecture and must be replaced by the shared runtime.
+- No Python companion server or localhost inference endpoint is part of the current repository architecture. Do not reintroduce either for mobile use.
+- The current Voice Cloner UI only checks device RAM and reports readiness; it does not record reference audio, load a model, run inference, or generate cloned speech.
 - Existing Voice Match feature is not true voice cloning.
 - No mobile ONNX model has been exported or validated yet. Until then, mobile voice cloning is not implemented.
 - Do not create APK/AAB builds or large CI artifacts unless explicitly requested.
@@ -55,4 +55,4 @@ If the F5 pipeline cannot be exported reliably, evaluate a different permissivel
 - Below 4 GB, or when RAM cannot be measured, hide/disable the clone model download and retain the existing normal browser Hindi Text-to-Speech path.
 - Model assets are never bundled into the APK/AAB. On eligible devices they will be downloaded on demand only after the mobile model is exported and validated.
 - 4 GB is an eligibility floor, not a performance guarantee. Before model download, also check free storage and run a short device capability/memory check; stop safely if memory pressure is high.
-- Current code has the RAM gate, but the on-device F5/ONNX runtime and model are not yet available. Do not enable generation or claim successful cloning until device tests pass.
+- Current code has a RAM eligibility gate, but no on-device F5/ONNX runtime or model bundle. Do not enable generation or claim successful cloning until device tests pass.
