@@ -11,7 +11,7 @@ export function HindiVoiceRecorder({ onRecordingReady }: HindiVoiceRecorderProps
   const [seconds, setSeconds] = useState(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<BlobPart[]>(());
+  const chunksRef = useRef<BlobPart[]>([]);
 
   useEffect(() => () => {
     recorderRef.current?.stop();
