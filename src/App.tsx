@@ -898,6 +898,22 @@ export default function App() {
     setNormalizedTime(t);
   };
 
+  const handleApplyClonedVoice = (durationSec: number, text: string) => {
+    const current = scene.voiceover ?? {
+      enabled: true, text: '', emotion: 'auto' as const, character: 'male' as const,
+      language: 'hi' as const, pitchShift: 0, speed: 1, emotionIntensity: 0.85,
+      volume: 1, showSubtitles: true,
+    };
+    const next = updateActiveShotOnScene(scene, (shot) => ({
+      ...shot,
+      duration: Math.min(15, Math.max(shot.duration, Math.ceil(durationSec + 0.3))),
+      voiceover: { ...current, text, language: 'hi', enabled: true },
+    }));
+    commitSceneChange(next);
+    setNormalizedTime(getShotStartNormalized(next, getActiveShotIndex(next)));
+    setIsPlaying(true);
+  };
+
   const handleUpdateVoiceConfig = (voiceover: VoiceTrackConfig) => {
     setScene((prev) =>
       updateActiveShotOnScene(prev, (shot) => ({
@@ -1041,6 +1057,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <PromptSidebar
           scene={scene}
+          onApplyClonedVoice={handleApplyClonedVoice}
           selectedLayerId={selectedLayerId}
           isGenerating={isGenerating}
           errorMessage={errorMessage}
