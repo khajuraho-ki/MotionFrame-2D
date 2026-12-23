@@ -60,7 +60,7 @@ async function fetchCachedFile(id: number, name: string, basePercent: number, sp
 
 function ensureWebGpuFp16(): Promise<void> {
   return (async () => {
-    const gpu = (navigator as WorkerNavigator & { gpu?: { requestAdapter: (options?: { powerPreference?: 'low-power' | 'high-performance' }) => Promise<{ features: { has: (feature: string) => boolean }; requestDevice: (options?: { requiredFeatures?: string[] }) => Promise<{ destroy: () => void }> } | null> }).gpu;
+    const gpu = (navigator as WorkerNavigator & { gpu?: any }).gpu;
     if (!gpu) throw new Error('इस फोन के ब्राउज़र में WebGPU उपलब्ध नहीं है।');
     const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('इस फोन में समर्थित GPU adapter नहीं मिला।');
