@@ -18,9 +18,9 @@ type ProgressEvent = { id: number; type: 'progress'; stage: string; percent: num
 type ResultEvent = { id: number; type: 'result'; audio: Float32Array; sampleRate: number };
 type ErrorEvent = { id: number; type: 'error'; message: string };
 
-const scope = self as unknown as DedicatedWorkerGlobalScope;
+const scope = self as unknown as { postMessage: (message: unknown, transfer?: Transferable[]) => void; onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null; close: () => void };
 let sessions: { preprocess?: ort.InferenceSession; transformer?: ort.InferenceSession; decoder?: ort.InferenceSession } = {};
-let gpuDevice: GPUDevice | null = null;
+let gpuDevice: { destroy: () => void } | null = null;
 let vocab: Map<string, number> | null = null;
 let loadingPromise: Promise<void> | null = null;
 
@@ -66,8 +66,9 @@ async function fetchCachedFile(id: number, name: string, basePercent: number, sp
 
 function ensureWebGpuFp16(): Promise<void> {
   return (async () => {
-    if (!('gpu' in navigator)) throw new Error('इस फोन के ब्राउज़र में WebGPU उपलब्ध नहीं है।');
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const gpu = (navigator as WorkerNavigator & { gpu?: { requestAdapter: (options?: { powerPreference?: 'low-power' | 'high-performance' }) => Promise<{ features: { has: (feature: string) => boolean }; requestDevice: (options?: { requiredFeatures?: string[] }) => Promise<{ destroy: () => void }> } | null> }).gpu;
+    if (!gpu) throw new Error('इस फोन के ब्राउज़र में WebGPU उपलब्ध नहीं है।');
+    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('इस फोन में समर्थित GPU adapter नहीं मिला।');
     if (!adapter.features.has('shader-f16')) {
       throw new Error('इस फोन का GPU FP16 मॉडल नहीं चला सकता। मॉडल डाउनलोड नहीं किया गया।');
@@ -274,7 +275,7 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     }
     const audio = await runInference(request.id, request.referenceAudio, request.referenceText, request.text);
     const result: ResultEvent = { id: request.id, type: 'result', audio, sampleRate: 24000 };
-    scope.postMessage(result, [audio.buffer]);
+    scope.postMessage(result, [audio.buffer as ArrayBuffer]);
   } catch (error) {
     const response: ErrorEvent = { id: request.id, type: 'error', message: error instanceof Error ? error.message : 'Voice cloning failed.' };
     scope.postMessage(response);
