@@ -46,3 +46,13 @@ If the F5 pipeline cannot be exported reliably, evaluate a different permissivel
 - No request sends voice audio or transcript to a server.
 - UI reports unsupported device/runtime clearly instead of showing a generic "Failed to fetch".
 - Only Hindi voice model assets are downloaded.
+
+
+## RAM eligibility policy
+- Voice Clone is eligible only when the device reports at least 4.0 decimal GB RAM.
+- Android app reads physical total RAM through a small Capacitor native plugin using Android `ActivityManager.MemoryInfo.totalMem`.
+- Mobile browsers use the privacy-rounded `navigator.deviceMemory` value. If the browser does not expose it, fail closed: do not offer/download the clone model.
+- Below 4 GB, or when RAM cannot be measured, hide/disable the clone model download and retain the existing normal browser Hindi Text-to-Speech path.
+- Model assets are never bundled into the APK/AAB. On eligible devices they will be downloaded on demand only after the mobile model is exported and validated.
+- 4 GB is an eligibility floor, not a performance guarantee. Before model download, also check free storage and run a short device capability/memory check; stop safely if memory pressure is high.
+- Current code has the RAM gate, but the on-device F5/ONNX runtime and model are not yet available. Do not enable generation or claim successful cloning until device tests pass.
