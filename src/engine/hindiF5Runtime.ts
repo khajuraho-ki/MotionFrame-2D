@@ -11,7 +11,27 @@ export interface GenerateHindiCloneOptions {
   onProgress?: (progress: HindiCloneProgress) => void;
 }
 
+type WorkerMessage =
+  | { id: number; type: 'progress'; stage: HindiCloneProgress['stage']; percent: number; message: string }
+  | { id: number; type: 'result'; audio: Float32Array; sampleRate: number }
+  | { id: number; type: 'error'; message: string };
+
 let requestId = 0;
+let sharedWorker: Worker | null = null;
+let activeRequest = false;
+
+function getWorker(): Worker {
+  if (sharedWorker) return sharedWorker;
+  const worker = new Worker(new URL('./hindiF5Worker.ts', import.meta.url), { type: 'module' });
+  worker.onerror = (event) => {
+    sharedWorker?.terminate();
+    sharedWorker = null;
+    activeRequest = false;
+    throw new Error(event.message || 'Hindi model worker में त्रुटि हुई।');
+  };
+  sharedWorker = worker;
+  return worker;
+}
 
 function resampleMonoTo24k(audio: AudioBuffer): Float32Array {
   const targetRate = 24000;
@@ -63,6 +83,7 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions): Promise<Blob> {
   if (typeof Worker === 'undefined') throw new Error('इस फोन का ब्राउज़र Web Worker सपोर्ट नहीं करता।');
   if (!('gpu' in navigator)) throw new Error('इस फोन के ब्राउज़र में WebGPU उपलब्ध नहीं है।');
+  if (activeRequest) throw new Error('एक बार में एक ही voice generation चल सकती है।');
 
   const referenceText = options.referenceText.trim();
   const text = options.text.trim();
@@ -82,17 +103,11 @@ export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions
     await context.close().catch(() => undefined);
   }
 
-  const worker = new Worker(new URL('./hindiF5Worker.ts', import.meta.url), { type: 'module' });
+  const worker = getWorker();
   const id = ++requestId;
+  activeRequest = true;
   return new Promise<Blob>((resolve, reject) => {
-    let settled = false;
-    const finish = (callback: () => void) => {
-      if (settled) return;
-      settled = true;
-      worker.terminate();
-      callback();
-    };
-    worker.onmessage = (event: MessageEvent<any>) => {
+    const onMessage = (event: MessageEvent<WorkerMessage>) => {
       const message = event.data;
       if (message.id !== id) return;
       if (message.type === 'progress') {
@@ -102,12 +117,16 @@ export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions
           message: message.message,
         });
       } else if (message.type === 'result') {
-        finish(() => resolve(encodeWav(message.audio, message.sampleRate)));
+        worker.removeEventListener('message', onMessage);
+        activeRequest = false;
+        resolve(encodeWav(message.audio, message.sampleRate));
       } else if (message.type === 'error') {
-        finish(() => reject(new Error(message.message)));
+        worker.removeEventListener('message', onMessage);
+        activeRequest = false;
+        reject(new Error(message.message));
       }
     };
-    worker.onerror = (event) => finish(() => reject(new Error(event.message || 'Hindi model worker में त्रुटि हुई।')));
+    worker.addEventListener('message', onMessage);
     worker.postMessage({
       id,
       type: 'generate',
