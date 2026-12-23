@@ -4,7 +4,6 @@ const MODEL_BASE = 'https://huggingface.co/king46/F5-Hindi-onnx-fp16/resolve/mai
 const CACHE_NAME = 'chuha-ai-f5-hindi-onnx-v1';
 
 
-type ModelKey = (typeof MODEL_FILES)[number]['key'];
 type WorkerRequest =
   | { id: number; type: 'generate'; referenceAudio: Float32Array; referenceText: string; text: string; sampleRate: number }
   | { id: number; type: 'dispose' };
