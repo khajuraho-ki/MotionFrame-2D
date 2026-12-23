@@ -1,26 +1,20 @@
-# Chuha AI — Hindi-only local voice cloning
+# Chuha AI — Hindi Voice Clone
 
-This local companion engine uses SPRINGLab/F5-Hindi-24KHz (151M parameter Hindi checkpoint, CC-BY-4.0) and Vocos 24 kHz decoder. It does not download an English TTS checkpoint or call a hosted inference API.
+## Product target: Android app + mobile website
+The intended product must run on Android phones and mobile Chrome. It must not require Windows, Python, a localhost server, or a paid inference API. Hindi reference audio and generated speech should remain on the phone.
 
-## Requirements
-- Windows 10/11 or Linux; Python 3.10 recommended.
-- Internet for first dependency/model download; several GB free disk for PyTorch, model cache and vocoder.
-- FFmpeg installed and available on PATH (needed to decode browser WebM/MP4 recordings). On Windows, install FFmpeg and reopen PowerShell; on Ubuntu/Debian run `sudo apt install ffmpeg`.
-- CUDA GPU recommended; CPU mode is supported but can be slow.
+Read [MOBILE-ONLY-ARCHITECTURE.md](./MOBILE-ONLY-ARCHITECTURE.md) for the implementation plan and validation requirements.
 
-## Install (PowerShell)
-```powershell
-py -3.10 -m venv .venv-hindi
-.\.venv-hindi\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r voice-clone-hi/requirements.txt
-python voice-clone-hi/server.py
-```
+## Current status
+The current `server.py` and `127.0.0.1:8765` integration are a desktop-only prototype. They do not provide mobile voice cloning and must not be treated as the final implementation. The current F5 Hindi checkpoint is not yet exported as a validated mobile ONNX model. The mobile website and Android app do not yet have a working on-device Hindi voice-cloning runtime.
 
-First run fetches the Hindi checkpoint and vocabulary plus the language-independent Vocos decoder. No Whisper/ASR model is loaded; type the exact Hindi transcript yourself.
+The F5 Hindi checkpoint from SPRING Lab, IIT Madras is the candidate model. Its model license and attribution requirements must be preserved. No English TTS checkpoint should be downloaded.
 
-Open Chuha AI on the same computer after starting the server. Use a clean 5–15 second voice sample with a matching Devanagari Hindi transcript, then enter the new Hindi text. The UI calls the local service at 127.0.0.1:8765 and plays/downloads the generated WAV.
+## Required next engineering work
+1. Export and validate the Hindi model, vocoder, tokenizer and reference-audio pipeline for ONNX.
+2. Build one shared TypeScript runtime interface for the mobile website and Android app.
+3. Implement ONNX Runtime Web (WebGPU/WASM) for mobile Chrome.
+4. Implement ONNX Runtime Android (NNAPI/XNNPACK/CPU fallback) for the native app.
+5. Test on real Android devices for RAM, storage, speed, audio quality and offline generation.
 
-Important: this is a local companion service for Windows/Linux computers, not Android Chrome. On a phone, `127.0.0.1` points to the phone itself, so the current web UI cannot reach a server running on a separate computer. GitHub Pages cannot run Python on its hosting server. Android support requires a separate Android-compatible local inference app/service or an HTTPS-hosted inference server. The UI and server code are connected, but real audio generation still needs a local installation and end-to-end test. The current UI does not yet insert generated audio into the video timeline.
-
-Attribution: Hindi checkpoint by SPRING Lab, IIT Madras (CC-BY-4.0); F5-TTS inference implementation (MIT).
+Do not describe the feature as working until both mobile targets pass real-device audio generation tests. Do not create APK/AAB builds or large CI artifacts unless explicitly requested.
