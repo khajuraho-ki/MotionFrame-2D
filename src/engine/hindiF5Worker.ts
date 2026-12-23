@@ -85,28 +85,26 @@ async function loadModels(id: number): Promise<void> {
 
   loadingPromise = (async () => {
     await ensureWebGpuFp16();
-    const totalSpan = 80;
-    const weights = await Promise.all(MODEL_FILES.map(async (file, index) => {
-      const start = index * (totalSpan / MODEL_FILES.length);
-      return { ...file, data: await fetchCachedFile(id, file.name, 10 + start, totalSpan / MODEL_FILES.length) };
-    }));
-
     const options: ort.InferenceSession.SessionOptions = {
-      executionProviders: [{ name: 'webgpu', device: gpuDevice!, powerPreference: 'high-performance' }],
+      executionProviders: [{ name: 'webgpu', device: gpuDevice as any, powerPreference: 'high-performance' }],
       graphOptimizationLevel: 'all',
       executionMode: 'sequential',
       enableMemPattern: true,
       enableCpuMemArena: true,
     };
-    const byKey = Object.fromEntries(weights.map((item) => [item.key, item.data])) as Record<ModelKey, ArrayBuffer>;
-    sendProgress(id, 'load', 92, 'हिंदी मॉडल फोन की मेमोरी में लोड हो रहा है…');
-    const [preprocess, transformer, decoder, vocabBuffer] = await Promise.all([
-      ort.InferenceSession.create(byKey.preprocess, options),
-      ort.InferenceSession.create(byKey.transformer, options),
-      ort.InferenceSession.create(byKey.decoder, options),
-      Promise.resolve(byKey.vocab),
-    ]);
-    sessions = { preprocess, transformer, decoder };
+    // Download and create one session at a time. Holding all three 382 MiB graphs
+    // in JS memory simultaneously can exhaust mobile RAM before GPU allocation.
+    sendProgress(id, 'load', 90, 'हिंदी मॉडल फोन की मेमोरी में लोड हो रहा है…');
+    let graphBytes: ArrayBuffer | null = await fetchCachedFile(id, 'F5_Preprocess.onnx', 10, 80 / 3);
+    sessions.preprocess = await ort.InferenceSession.create(graphBytes, options);
+    graphBytes = null;
+    graphBytes = await fetchCachedFile(id, 'F5_Transformer.onnx', 10 + 80 / 3, 80 / 3);
+    sessions.transformer = await ort.InferenceSession.create(graphBytes, options);
+    graphBytes = null;
+    graphBytes = await fetchCachedFile(id, 'F5_Decode.onnx', 10 + (160 / 3), 80 / 3);
+    sessions.decoder = await ort.InferenceSession.create(graphBytes, options);
+    graphBytes = null;
+    const vocabBuffer = await fetchCachedFile(id, 'vocab.txt', 90, 0); 
     const vocabText = new TextDecoder().decode(vocabBuffer);
     vocab = new Map<string, number>();
     vocabText.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((char, index) => {
