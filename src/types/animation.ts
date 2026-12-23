@@ -272,8 +272,6 @@ export interface VoiceTrackConfig {
   emotionIntensity: number; // 0.3 to 1.0
   volume: number; // 0.2 to 1.2
   showSubtitles: boolean;
-  clonedVoiceId?: string;
-  cloneStrength?: number; // 0.2 to 1.0
 }
 
 export interface StoryShot {
