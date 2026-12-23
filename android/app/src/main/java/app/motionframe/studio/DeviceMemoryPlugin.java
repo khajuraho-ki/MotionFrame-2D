@@ -17,7 +17,7 @@ public class DeviceMemoryPlugin extends Plugin {
         ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
         activityManager.getMemoryInfo(memoryInfo);
         JSObject result = new JSObject();
-        result.put("totalRamGb", memoryInfo.totalMem / (1024.0 * 1024.0 * 1024.0));
+        result.put("totalRamGb", memoryInfo.totalMem / 1000000000.0);
         call.resolve(result);
     }
 }
