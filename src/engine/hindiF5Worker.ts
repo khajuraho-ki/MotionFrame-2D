@@ -20,6 +20,7 @@ type ErrorEvent = { id: number; type: 'error'; message: string };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessions: { preprocess?: ort.InferenceSession; transformer?: ort.InferenceSession; decoder?: ort.InferenceSession } = {};
+let gpuDevice: GPUDevice | null = null;
 let vocab: Map<string, number> | null = null;
 let loadingPromise: Promise<void> | null = null;
 
@@ -71,8 +72,7 @@ function ensureWebGpuFp16(): Promise<void> {
     if (!adapter.features.has('shader-f16')) {
       throw new Error('इस फोन का GPU FP16 मॉडल नहीं चला सकता। मॉडल डाउनलोड नहीं किया गया।');
     }
-    const device = await adapter.requestDevice({ requiredFeatures: ['shader-f16'] });
-    ort.env.webgpu = { ...(ort.env.webgpu ?? {}), device, powerPreference: 'high-performance' } as typeof ort.env.webgpu;
+    gpuDevice = await adapter.requestDevice({ requiredFeatures: ['shader-f16'] });
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
   })();
@@ -91,7 +91,7 @@ async function loadModels(id: number): Promise<void> {
     }));
 
     const options: ort.InferenceSession.SessionOptions = {
-      executionProviders: ['webgpu'],
+      executionProviders: [{ name: 'webgpu', device: gpuDevice!, powerPreference: 'high-performance' }],
       graphOptimizationLevel: 'all',
       executionMode: 'sequential',
       enableMemPattern: true,
@@ -267,6 +267,8 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       await Promise.all(Object.values(sessions).map((session) => session?.release()));
       sessions = {};
       vocab = null;
+      gpuDevice?.destroy();
+      gpuDevice = null;
       scope.close();
       return;
     }
