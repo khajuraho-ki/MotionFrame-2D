@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Check,Download,Mic,Play,Square,Trash2,Upload,Volume2} from 'lucide-react';
 import {cloneHindiVoice,type HindiCloneProgress} from '../engine/voiceCloneEngine';
 import {deleteVoiceProfile,getVoiceProfiles,saveClonedVoice,saveVoiceProfile,type HindiVoiceProfile} from '../engine/voiceCloneStore';
-interface Props{sceneId:string;onApply:(durationSec:number)=>void;}
+interface Props{sceneId:string;onApply:(durationSec:number,text:string)=>void;}
 export function VoiceClonerPanel({sceneId,onApply}:Props){
  const [profiles,setProfiles]=useState<HindiVoiceProfile[]>([]),[selected,setSelected]=useState(''),[name,setName]=useState('मेरी आवाज़'),[text,setText]=useState(''),[recording,setRecording]=useState(false),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState<HindiCloneProgress|null>(null),[error,setError]=useState(''),[output,setOutput]=useState<Blob|null>(null),[outputDuration,setOutputDuration]=useState(0);
  const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),stream=useRef<MediaStream|null>(null),audioUrl=useRef<string|null>(null);
