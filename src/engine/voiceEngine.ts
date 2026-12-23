@@ -20,7 +20,6 @@ export interface SynthesizedVoiceResult {
   resolvedLanguage: 'hi' | 'en';
   subtitleSegments: SubtitleSegment[];
   usedOfflineFallback: boolean;
-  appliedCloneName?: string;
 }
 
 export const DEFAULT_VOICE_CONFIG: VoiceTrackConfig = {
@@ -938,18 +937,17 @@ export function speakWithBrowserFallback(
         : emotion === 'happy' || emotion === 'laughing'
           ? 1.2
           : 1.0;
-  const clone = getClonedVoiceById(clonedVoiceId);
-  const strength = Math.max(0, Math.min(1, cloneStrength));
-  const clonePitchRatio = clone ? Math.pow(clone.pitchHz / 155, strength) : 1;
-  utter.pitch = Math.min(2, Math.max(0.5, charPitch * emotionPitch * clonePitchRatio));
+  // Legacy profile IDs are intentionally ignored: browser speech synthesis cannot perform voice cloning.
+  void clonedVoiceId;
+  void cloneStrength;
+  utter.pitch = Math.min(2, Math.max(0.5, charPitch * emotionPitch));
   const emotionRate =
     emotion === 'crying' || emotion === 'sad'
       ? 0.82
       : emotion === 'angry' || emotion === 'scared'
         ? 1.12
         : 1.0;
-  const clonePace = clone ? 1 + (clone.paceFactor - 1) * strength : 1;
-  utter.rate = Math.min(1.6, Math.max(0.6, speed * emotionRate * clonePace));
+  utter.rate = Math.min(1.6, Math.max(0.6, speed * emotionRate));
   utter.onend = () => onEnd?.();
   utter.onerror = () => onEnd?.();
   window.speechSynthesis.speak(utter);
