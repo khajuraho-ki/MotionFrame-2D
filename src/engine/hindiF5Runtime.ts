@@ -23,12 +23,6 @@ let activeRequest = false;
 function getWorker(): Worker {
   if (sharedWorker) return sharedWorker;
   const worker = new Worker(new URL('./hindiF5Worker.ts', import.meta.url), { type: 'module' });
-  worker.onerror = (event) => {
-    sharedWorker?.terminate();
-    sharedWorker = null;
-    activeRequest = false;
-    throw new Error(event.message || 'Hindi model worker में त्रुटि हुई।');
-  };
   sharedWorker = worker;
   return worker;
 }
@@ -122,18 +116,35 @@ export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions
         resolve(encodeWav(message.audio, message.sampleRate));
       } else if (message.type === 'error') {
         worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
         activeRequest = false;
         reject(new Error(message.message));
       }
     };
+    const onError = (event: ErrorEvent) => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      worker.terminate();
+      if (sharedWorker === worker) sharedWorker = null;
+      activeRequest = false;
+      reject(new Error(event.message || 'Hindi model worker में त्रुटि हुई।'));
+    };
     worker.addEventListener('message', onMessage);
-    worker.postMessage({
+    worker.addEventListener('error', onError);
+    try {
+      worker.postMessage({
       id,
       type: 'generate',
       referenceAudio,
       referenceText,
       text,
       sampleRate: 24000,
-    }, [referenceAudio.buffer as ArrayBuffer]);
+      }, [referenceAudio.buffer as ArrayBuffer]);
+    } catch (cause) {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      activeRequest = false;
+      reject(cause instanceof Error ? cause : new Error('Worker को audio नहीं भेज सके।'));
+    }
   });
 }
