@@ -395,8 +395,6 @@ export default function App() {
         speed: cfg.speed,
         emotionIntensity: cfg.emotionIntensity,
         volume: cfg.volume,
-        clonedVoiceId: cfg.clonedVoiceId || '',
-        cloneStrength: cfg.cloneStrength ?? 0.85,
         prompt: cfg.emotion === 'auto' ? targetScene.prompt : '',
       }),
     []
@@ -429,8 +427,6 @@ export default function App() {
           result.resolvedEmotion,
           cfg.character,
           result.resolvedLanguage,
-          cfg.clonedVoiceId,
-          cfg.cloneStrength ?? 0.85,
           cfg.speed,
           () => setIsVoicePlaying(false)
         );
