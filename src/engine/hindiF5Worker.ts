@@ -67,10 +67,21 @@ function ensureWebGpuFp16(): Promise<void> {
     if (!adapter.features.has('shader-f16')) {
       throw new Error('इस फोन का GPU FP16 मॉडल नहीं चला सकता। मॉडल डाउनलोड नहीं किया गया।');
     }
+    if (gpuDevice) return;
     gpuDevice = await adapter.requestDevice({ requiredFeatures: ['shader-f16'] });
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
   })();
+}
+
+async function loadVocabulary(id: number): Promise<void> {
+  if (vocab) return;
+  const vocabBuffer = await fetchCachedFile(id, 'vocab.txt', 0, 0);
+  const vocabText = new TextDecoder().decode(vocabBuffer);
+  vocab = new Map<string, number>();
+  vocabText.replace(/^\\uFEFF/, '').split(/\\r?\\n/).forEach((char, index) => {
+    if (char.length > 0) vocab!.set(char, index);
+  });
 }
 
 async function loadModels(id: number): Promise<void> {
@@ -81,6 +92,7 @@ async function loadModels(id: number): Promise<void> {
     await Promise.all(Object.values(sessions).map((session) => session?.release()));
     sessions = {};
     await ensureWebGpuFp16();
+    await loadVocabulary(id);
     const options: ort.InferenceSession.SessionOptions = {
       executionProviders: [{ name: 'webgpu', device: gpuDevice as any, powerPreference: 'high-performance' }],
       graphOptimizationLevel: 'all',
@@ -100,12 +112,6 @@ async function loadModels(id: number): Promise<void> {
     graphBytes = await fetchCachedFile(id, 'F5_Decode.onnx', 10 + (160 / 3), 80 / 3);
     sessions.decoder = await ort.InferenceSession.create(graphBytes, options);
     graphBytes = null;
-    const vocabBuffer = await fetchCachedFile(id, 'vocab.txt', 90, 0); 
-    const vocabText = new TextDecoder().decode(vocabBuffer);
-    vocab = new Map<string, number>();
-    vocabText.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((char, index) => {
-      if (char.length > 0) vocab!.set(char, index);
-    });
     sendProgress(id, 'load', 100, 'हिंदी ONNX मॉडल लोड हो गया।');
   })();
 
@@ -168,10 +174,6 @@ function normalizeReference(samples: Float32Array): Int16Array {
 }
 
 async function runInference(id: number, referenceAudio: Float32Array, referenceText: string, text: string): Promise<Float32Array> {
-  await loadModels(id);
-  const { preprocess, transformer, decoder } = sessions;
-  if (!preprocess || !transformer || !decoder) throw new Error('हिंदी मॉडल तैयार नहीं है।');
-
   const refRms = rms(referenceAudio);
   if (refRms < 0.008) throw new Error('Reference recording बहुत धीमी है। साफ आवाज़ में दोबारा रिकॉर्ड करें।');
   if (referenceAudio.length / 24000 < 3 || referenceAudio.length / 24000 > 12) {
@@ -181,7 +183,12 @@ async function runInference(id: number, referenceAudio: Float32Array, referenceT
   const refText = referenceText.trim();
   const genText = text.trim();
   if (!refText || !genText) throw new Error('Reference transcript और नया हिंदी text दोनों भरें।');
+  await ensureWebGpuFp16();
+  await loadVocabulary(id);
   const combinedTokens = tokenize(`${refText} ${genText}`);
+  await loadModels(id);
+  const { preprocess, transformer, decoder } = sessions;
+  if (!preprocess || !transformer || !decoder) throw new Error('हिंदी मॉडल तैयार नहीं है।');
   const refAudioLen = Math.trunc(referenceAudio.length / 256);
   const duration = refAudioLen + Math.trunc(((refAudioLen / (refText.length + 1)) * genText.length));
   const audioTensor = new ort.Tensor('int16', normalizeReference(referenceAudio), [1, 1, referenceAudio.length]);
