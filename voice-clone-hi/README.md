@@ -1,30 +1,45 @@
-# Chuha AI — Voice Tools (Mobile)
+# Chuha AI — Hindi Voice Tools (Mobile)
 
-Chuha AI keeps two separate tools in the Text to Voice section:
+Chuha AI keeps two independent tools in the Text to Voice area:
 
-1. **Text to Voice** — the existing speech workflow. Keep this feature independent and working while the clone model is unfinished.
-2. **Voice Cloner** — intended to create new Hindi speech conditioned on a reference recording and its exact transcript. This is **not implemented yet**; the current screen only checks device eligibility and readiness.
+1. **Text to Voice** — the existing speech workflow. It remains separate and does not depend on the clone model.
+2. **Voice Cloner** — local, reference-conditioned Hindi speech generation. The current implementation uses the F5-Hindi ONNX graphs and an ONNX Runtime Web worker.
 
-## Mobile-only requirements
-- Android app and mobile Chrome website are the supported targets.
-- No Windows setup, Python companion server, localhost service or paid inference API.
-- Voice recordings and generated clone audio must stay on the phone.
-- Do not download English voice models for the Hindi clone feature.
-- Android reads total RAM through the Capacitor native plugin. Mobile browsers may expose only a privacy-rounded `navigator.deviceMemory` value; if unavailable, fail closed.
-- Phones below 4 GB, and browsers that do not disclose RAM, must not download the clone model. Normal Text to Voice remains separate.
+## Hindi model package
+- Base checkpoint: [SPRINGLab/F5-Hindi-24KHz](https://huggingface.co/SPRINGLab/F5-Hindi-24KHz), IIT Madras SPRING Lab, Hindi, CC-BY-4.0.
+- Mobile ONNX package: [king46/F5-Hindi-onnx-fp16](https://huggingface.co/king46/F5-Hindi-onnx-fp16).
+- Graphs: `F5_Preprocess.onnx`, `F5_Transformer.onnx`, `F5_Decode.onnx`; tokenizer: `vocab.txt`.
+- The published ONNX package is approximately 382 MiB and is downloaded only after the user starts cloning on an eligible device. It is not bundled in the APK/AAB.
+- The ONNX package was reported working with CUDA on a GTX 1650 and a 15 GB system. That is **not** a mobile-phone benchmark and does not prove Android/WebGPU compatibility.
 
-## Actual cloning status
-The current SPRINGLab Hindi F5 checkpoint is a PyTorch/Safetensors research checkpoint, not a ready-to-run mobile ONNX package. The complete model, Vocos decoder, tokenizer parity, reference-audio conditioning and runtime still require export and real-device validation. The current tab does not record reference audio, load a model, run inference or generate cloned audio.
+## Current mobile implementation
+- `src/engine/hindiF5Runtime.ts` decodes a user-selected local reference audio file, converts it to mono 24 kHz PCM, and calls a worker.
+- `src/engine/hindiF5Worker.ts` downloads/caches the Hindi graphs, initializes ONNX Runtime Web with WebGPU FP16, tokenizes the supplied transcript, runs preprocess → 16 transformer flow steps → decoder, and returns a WAV.
+- The user manually enters the exact Hindi transcript. No Whisper/ASR or English voice model is downloaded.
+- Reference audio and text are processed locally; no speech-generation endpoint is called.
+- The model is cached in browser Cache Storage after download for later offline use.
+- A minimum 4 GB reported RAM check and WebGPU `shader-f16` capability check run before the UI offers the model. Devices that fail either check do not download the graphs.
+- The current FP16 build is WebGPU-only. There is no claim that a WASM CPU fallback or every Android WebView is supported.
 
-Do not describe acoustic fingerprint analysis, pitch shifting, or ordinary TTS as voice cloning. Do not add a Generate button until the full Hindi reference-conditioned pipeline is connected and tested. The model must be downloaded on demand only after the export is validated; never bundle large model weights in the APK/AAB.
+## Important validation status
+The application code now has a real ONNX inference path, but it has **not yet been validated end-to-end on physical Android phones**. The upstream ONNX author's published test used CUDA on a desktop GPU and a 15 GB host; it reports roughly 3.5× real-time generation on that hardware. Do not treat that benchmark as phone performance.
 
-## Required release tests
-- Compare Hindi output quality with the original checkpoint and verify reference-speaker similarity.
-- Test generation in airplane mode after model download.
-- Test mobile Chrome WebGPU and WASM fallback.
-- Test Android ONNX Runtime with supported accelerators and CPU fallback.
-- Measure memory use, free storage, latency and thermal behavior on multiple 4 GB+ Android phones.
-- Verify devices below 4 GB never download clone assets and can still use normal Text to Voice.
-- Verify no reference recording or transcript is sent to a remote service.
+Before declaring the feature production-ready:
+1. Run the project CI build and TypeScript checks.
+2. Verify ONNX input/output names and numerical parity against the upstream Python driver for the exact Hindi graph package.
+3. Test short Hindi references and known transcripts on multiple Android phones with 4 GB, 6 GB and 8 GB RAM.
+4. Test current Android Chrome and the Android System WebView used by the Capacitor app, including WebGPU FP16 support.
+5. Measure peak RAM, GPU memory, storage use, latency, thermal throttling and long-session stability.
+6. Verify the cached graphs work in airplane mode and no reference audio/transcript leaves the device.
+7. Test Hindi vocabulary, conjuncts, nukta, numbers, punctuation and silence/output quality.
 
-See [MOBILE-ONLY-ARCHITECTURE.md](./MOBILE-ONLY-ARCHITECTURE.md) for the full architecture and acceptance criteria.
+If any of these tests fail, show an explicit unsupported/error state and keep Text to Voice available. Do not substitute pitch shifting or EQ matching and call it voice cloning.
+
+## Privacy and consent
+- Users must confirm they have permission to clone the reference speaker.
+- Only local audio file selection is used; no recording is uploaded.
+- Model files are downloaded from Hugging Face. No audio, transcript or generated speech is sent to the model host.
+- Use only voices the user owns or is authorized to clone.
+
+## License and attribution
+The Hindi checkpoint is identified by SPRING Lab as CC-BY-4.0. Attribute the model to SPRING Lab, Indian Institute of Technology Madras, and preserve the model card/license notice when redistributing model-derived assets. The ONNX packaging is hosted by a third party; review its current files and provenance before redistribution.
