@@ -143,9 +143,11 @@ function toFloat16Tensor(tensor: ort.Tensor): ort.Tensor {
 
 function tokenize(text: string): Int32Array {
   if (!vocab) throw new Error('हिंदी शब्द-सूची लोड नहीं हुई।');
-  const unknown = Array.from(new Set(Array.from(text).filter((char) => !vocab!.has(char))));
-  if (unknown.length) throw new Error(`इस मॉडल में ये अक्षर उपलब्ध नहीं हैं: ${unknown.join(' ')}। कृपया हिंदी में लिखें और अंग्रेज़ी अक्षर/विशेष चिह्न हटाएँ।`);
-  return Int32Array.from(Array.from(text, (char) => vocab!.get(char)!));
+  const normalized = text.normalize('NFC').replace(/\\s+/g, ' ');
+  const unknown = Array.from(new Set(Array.from(normalized).filter((char) => char !== ' ' && !vocab!.has(char))));
+  if (unknown.length) throw new Error(`इस मॉडल में ये अक्षर उपलब्ध नहीं हैं: ${unknown.join(' ')}। कृपया समर्थित हिंदी अक्षर इस्तेमाल करें।`);
+  // The published reference runtime maps spaces absent from vocab.txt to token 0.
+  return Int32Array.from(Array.from(normalized, (char) => char === ' ' ? (vocab!.get(char) ?? 0) : vocab!.get(char)!));
 }
 
 function rms(samples: Float32Array): number {
