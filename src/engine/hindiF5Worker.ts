@@ -94,7 +94,7 @@ async function loadModels(id: number): Promise<void> {
     await ensureWebGpuFp16();
     await loadVocabulary(id);
     const options: ort.InferenceSession.SessionOptions = {
-      executionProviders: [{ name: 'webgpu', device: gpuDevice as any, powerPreference: 'high-performance' }],
+      executionProviders: [{ name: 'webgpu', device: gpuDevice as any }],
       graphOptimizationLevel: 'all',
       executionMode: 'sequential',
       enableMemPattern: true,
@@ -234,7 +234,7 @@ async function runInference(id: number, referenceAudio: Float32Array, referenceT
     };
     const stepOutputs = await transformer.run(feeds);
     noise = stepOutputs[transformer.outputNames[0]];
-    timeStep = stepOutputs[transformer.outputNames[1]] as ort.Tensor;
+    timeStep = stepOutputs[transformer.outputNames[1]] as ort.TypedTensor<'int32'>;
     sendProgress(id, 'inference', Math.round(((step + 1) / nfeSteps) * 85), `हिंदी आवाज़ बनाई जा रही है… ${step + 1}/${nfeSteps}`);
   }
 
