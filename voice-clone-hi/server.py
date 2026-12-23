@@ -12,7 +12,7 @@ from huggingface_hub import hf_hub_download
 
 APP_HOST, APP_PORT = "127.0.0.1", 8765
 MODEL_REPO = "SPRINGLab/F5-Hindi-24KHz"
-MODEL_CONFIG = dict(dim=768, depth=18, heads=12, ff_mult=2, text_dim=512, conv_layers=4)
+MODEL_CONFIG = dict(dim=768, depth=18, heads=12, ff_mult=2, text_dim=512, text_mask_padding=False, conv_layers=4, pe_attn_head=1)
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 HINDI_ONLY = re.compile(r"^[\u0900-\u097F\u200c\u200d\s।॥,!?;:'’()०-९0-9]+$")
 app = Flask(__name__)
@@ -57,10 +57,10 @@ def clone():
         with tempfile.TemporaryDirectory(prefix="chuha-hi-") as tmp:
             raw_path = Path(tmp) / ("reference" + suffix)
             upload.save(raw_path)
-            clean_ref, clean_text = preprocess_ref_audio_text(str(raw_path), ref_text, clip_short=True)
+            clean_ref, clean_text = preprocess_ref_audio_text(str(raw_path), ref_text)
             audio, sample_rate, _ = infer_process(
                 clean_ref, clean_text, gen_text, model, vocoder,
-                mel_spec_type="vocos", nfe_step=32, device=DEVICE, indic=True
+                mel_spec_type="vocos", nfe_step=32, device=DEVICE
             )
             output = io.BytesIO()
             sf.write(output, np.asarray(audio, dtype=np.float32), sample_rate, format="WAV")
@@ -68,9 +68,9 @@ def clone():
             return send_file(output, mimetype="audio/wav", as_attachment=True, download_name="chuha-hindi-clone.wav")
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception as exc:
+    except Exception:
         app.logger.exception("Hindi generation failed")
-        return jsonify({"error": "हिंदी आवाज़ नहीं बन पाई: " + str(exc)}), 500
+        return jsonify({"error": "हिंदी आवाज़ नहीं बन पाई। रिकॉर्डिंग WAV/MP3 में दें, सही हिंदी transcript लिखें और सर्वर लॉग जाँचें।"}), 500
 
 if __name__ == "__main__":
     app.run(host=APP_HOST, port=APP_PORT, threaded=False, debug=False)
