@@ -112,6 +112,7 @@ export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions
         });
       } else if (message.type === 'result') {
         worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
         activeRequest = false;
         resolve(encodeWav(message.audio, message.sampleRate));
       } else if (message.type === 'error') {
