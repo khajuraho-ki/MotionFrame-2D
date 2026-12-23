@@ -56,7 +56,7 @@ export function HindiVoiceClonePanel() {
     setStatus('हिंदी मॉडल से आवाज़ बनाई जा रही है…');
     try {
       const health = await fetch('http://127.0.0.1:8765/health');
-      if (!health.ok) throw new Error('स्थानीय हिंदी इंजन चालू नहीं है। README के निर्देश से server.py चलाएँ।');
+      if (!health.ok) throw new Error('स्थानीय हिंदी इंजन चालू नहीं है। कंप्यूटर पर server.py चलाएँ। मोबाइल ब्राउज़र में यह कंप्यूटर वाला लोकल इंजन उपलब्ध नहीं है।');
       const form = new FormData();
       form.append('reference_audio', sample, sampleName || 'reference.webm');
       form.append('reference_text', referenceText);
@@ -71,7 +71,10 @@ export function HindiVoiceClonePanel() {
       setAudioUrl(URL.createObjectURL(blob));
       setStatus('हिंदी वॉइस क्लोन तैयार है।');
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'स्थानीय इंजन से संपर्क नहीं हुआ।');
+      const message = error instanceof Error ? error.message : '';
+      setStatus(message.includes('Failed to fetch') || message.includes('NetworkError')
+        ? 'कनेक्शन नहीं हुआ: यह लोकल इंजन कंप्यूटर पर चलता है, मोबाइल Chrome में 127.0.0.1 मोबाइल को दर्शाता है। मोबाइल पर चलाने के लिए Android-compatible local engine या HTTPS server चाहिए।'
+        : (message || 'स्थानीय इंजन से संपर्क नहीं हुआ।'));
     } finally {
       setBusy(false);
     }
