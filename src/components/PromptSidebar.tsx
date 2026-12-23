@@ -32,11 +32,13 @@ import type {
 import type { StoryGenerationOptions } from '../engine/promptParser';
 import type { LocalLlmProgress } from '../engine/localLlmClient';
 import { DEFAULT_VOICE_CONFIG, resolveVoiceEmotion } from '../engine/voiceEngine';
+import { VoiceClonerPanel } from './VoiceClonerPanel';
 
 type EngineMode = 'local' | 'browser' | 'cloud';
 
 interface PromptSidebarProps {
   scene: AnimationScene;
+  onApplyClonedVoice: (durationSec: number, text: string) => void;
   selectedLayerId: string | null;
   isGenerating: boolean;
   errorMessage: string | null;
@@ -185,6 +187,7 @@ const ACTOR_PRESETS: { key: string; label: string }[] = [
 
 export function PromptSidebar({
   scene,
+  onApplyClonedVoice,
   selectedLayerId,
   isGenerating,
   errorMessage,
@@ -206,7 +209,7 @@ export function PromptSidebar({
   onApplyVoiceToVideo,
   onDownloadVoiceAudio,
 }: PromptSidebarProps) {
-  const [mode, setMode] = useState<'create' | 'move' | 'voice'>('create');
+  const [mode, setMode] = useState<'create' | 'move' | 'voice' | 'clone'>('create');
   const [promptText, setPromptText] = useState('');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [voiceAppliedFlash, setVoiceAppliedFlash] = useState(false);
@@ -308,7 +311,7 @@ export function PromptSidebar({
     <aside className="flex min-h-0 w-full flex-col border-b border-white/10 bg-[#13161F] lg:w-[340px] lg:shrink-0 lg:border-r lg:border-b-0">
       {/* Mode Switcher & Director Panel */}
       <div className="border-b border-white/10 p-4">
-        <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-[#0B0D12] p-1">
+        <div className="mb-3 grid grid-cols-4 gap-1 rounded-lg bg-[#0B0D12] p-1">
           <button
             type="button"
             onClick={() => setMode('create')}
@@ -345,9 +348,21 @@ export function PromptSidebar({
             <Mic className="h-3 w-3" />
             Text to Voice
           </button>
+          <button
+            type="button"
+            onClick={() => setMode('clone')}
+            className={`flex items-center justify-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              mode === 'clone'
+                ? 'bg-[#1D2230] text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Mic className="h-3 w-3" />
+            Voice Clone
+          </button>
         </div>
 
-        {mode === 'voice' ? (
+        {mode === 'clone' ? (<VoiceClonerPanel sceneId={scene.id} onApply={onApplyClonedVoice} />) : mode === 'voice' ? (
           <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-0.5">
             <>
             <div className="flex items-center justify-between text-xs">
