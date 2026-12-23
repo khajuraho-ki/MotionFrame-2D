@@ -115,6 +115,6 @@ export async function generateHindiVoiceClone(options: GenerateHindiCloneOptions
       referenceText,
       text,
       sampleRate: 24000,
-    }, [referenceAudio.buffer]);
+    }, [referenceAudio.buffer as ArrayBuffer]);
   });
 }
