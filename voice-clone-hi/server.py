@@ -14,7 +14,7 @@ APP_HOST, APP_PORT = "127.0.0.1", 8765
 MODEL_REPO = "SPRINGLab/F5-Hindi-24KHz"
 MODEL_CONFIG = dict(dim=768, depth=18, heads=12, ff_mult=2, text_dim=512, conv_layers=4)
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-HINDI_ONLY = re.compile(r"^[\\u0900-\\u097F\\u200c\\u200d\\s।॥,!?;:'’()०-९0-9\\-]+$")
+HINDI_ONLY = re.compile(r"^[\u0900-\u097F\u200c\u200d\s।॥,!?;:'’()०-९0-9\\-]+$")
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
@@ -26,8 +26,8 @@ model = load_model(DiT, MODEL_CONFIG, checkpoint, mel_spec_type="vocos", vocab_f
 print("Hindi F5 ready on " + DEVICE, flush=True)
 
 def require_hindi(value: str, label: str) -> str:
-    value = re.sub(r"\\s+", " ", (value or "").strip())
-    if not value or not HINDI_ONLY.fullmatch(value) or not re.search(r"[\\u0900-\\u097F]", value):
+    value = re.sub(r"\s+", " ", (value or "").strip())
+    if not value or not HINDI_ONLY.fullmatch(value) or not re.search(r"[\u0900-\u097F]", value):
         raise ValueError(label + " केवल देवनागरी हिंदी में लिखें।")
     return value
 
