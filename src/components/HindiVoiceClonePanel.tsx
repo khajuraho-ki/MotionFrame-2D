@@ -31,7 +31,7 @@ export function HindiVoiceClonePanel() {
       rec.onstop = () => {
         const blob = new Blob(chunks.current, { type: rec.mimeType || 'audio/webm' });
         setSample(blob);
-        setSampleName('Hindi reference recording');
+        setSampleName(rec.mimeType.includes('mp4') ? 'reference.m4a' : 'reference.webm');
         media.getTracks().forEach(track => track.stop());
         stream.current = null;
         setStatus('रिकॉर्डिंग तैयार है। अब बोले गए शब्द लिखें।');
