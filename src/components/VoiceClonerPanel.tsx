@@ -154,7 +154,8 @@ export function VoiceClonerPanel({
   };
 
   return (
-    <div className="space-y-2 rounded-lg border border-white/10 bg-[#0B0D12] p-2.5">\n      <HindiVoiceClonePanel />
+    <div className="space-y-2 rounded-lg border border-white/10 bg-[#0B0D12] p-2.5">
+      <HindiVoiceClonePanel />
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
           <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
