@@ -721,8 +721,6 @@ export async function synthesizeEmotionalVoiceBuffer(
 
   let tailInput: AudioNode = eq;
 
-  let tailInput: AudioNode = eq;
-
   const totalDrive = profile.driveAmount;
   if (totalDrive > 0.5) {
     const shaper = offline.createWaveShaper();
