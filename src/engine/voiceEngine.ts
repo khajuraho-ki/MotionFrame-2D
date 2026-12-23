@@ -596,8 +596,6 @@ export async function synthesizeEmotionalVoiceBuffer(
   if (phrases.length === 0) return null;
 
   const profile = getEmotionAudioProfile(resolvedEmotion, config.emotionIntensity);
-  // Reference-conditioned voice cloning is handled only by the separate Hindi ONNX runtime.
-  // Never label pitch/EQ changes on a normal TTS voice as voice cloning.
   const charSemitones = getCharacterSemitones(config.character);
   const preliminarySemitones = charSemitones + config.pitchShift + profile.pitchSemitones;
 
@@ -908,8 +906,6 @@ export function speakWithBrowserFallback(
   emotion: ResolvedVoiceEmotion,
   character: VoiceCharacter,
   language: 'hi' | 'en',
-  clonedVoiceId?: string,
-  cloneStrength = 0.85,
   speed = 1,
   onEnd?: () => void
 ) {
@@ -935,9 +931,6 @@ export function speakWithBrowserFallback(
         : emotion === 'happy' || emotion === 'laughing'
           ? 1.2
           : 1.0;
-  // Legacy profile IDs are intentionally ignored: browser speech synthesis cannot perform voice cloning.
-  void clonedVoiceId;
-  void cloneStrength;
   utter.pitch = Math.min(2, Math.max(0.5, charPitch * emotionPitch));
   const emotionRate =
     emotion === 'crying' || emotion === 'sad'
