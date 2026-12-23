@@ -1,6 +1,7 @@
 import type { AnimationScene, BgmMood, StoryShot } from '../types/animation';
 import { getSceneShots, getShotStartSeconds, getTotalSceneDuration } from './storyboard';
 import { synthesizeEmotionalVoiceBuffer } from './voiceEngine';
+import { getClonedVoiceBuffer } from './voiceCloneStore';
 
 export interface MasterAudioResult {
   buffer: AudioBuffer;
@@ -365,13 +366,15 @@ export async function buildMasterAudioForScene(
   const shots = getSceneShots(scene);
   const totalDuration = getTotalSceneDuration(scene);
 
-  // 1. Synthesize each shot's voiceover (single shot syncs with scene.voiceover)
+  // 1. Prefer the saved cloned voice for a single-shot scene; otherwise synthesize TTS.
   const voiceItems: { startSec: number; endSec: number; buffer: AudioBuffer }[] = [];
+  const savedClone = shots.length === 1 ? await getClonedVoiceBuffer(scene.id).catch(() => null) : null;
+  if (savedClone) voiceItems.push({ startSec: 0, endSec: savedClone.duration, buffer: savedClone });
 
   for (let i = 0; i < shots.length; i++) {
     const shot = shots[i];
     const cfg = shots.length === 1 ? scene.voiceover ?? shot.voiceover : shot.voiceover;
-    if (!cfg?.enabled || !cfg.text.trim()) continue;
+    if (savedClone || !cfg?.enabled || !cfg.text.trim()) continue;
 
     const shotSceneProxy: AnimationScene = {
       ...scene,
