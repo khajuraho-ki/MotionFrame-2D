@@ -1,18 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Download, Mic, Square, Volume2 } from 'lucide-react';
 
+interface DeviceMemoryPlugin {
+  getTotalRamGb(): Promise<{ totalRamGb: number }>;
+}
+const DeviceMemory = registerPlugin<DeviceMemoryPlugin>('DeviceMemory');
+
 export function HindiVoiceClonePanel() {
+  const [ramGb, setRamGb] = useState<number | null>(null);
+  const [ramChecked, setRamChecked] = useState(false);
   const [sample, setSample] = useState<File | Blob | null>(null);
   const [sampleName, setSampleName] = useState('');
   const [referenceText, setReferenceText] = useState('');
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('स्थानीय हिंदी इंजन शुरू करें।');
+  const [status, setStatus] = useState('मोबाइल हिंदी Voice Clone मॉडल तैयार किया जा रहा है।');
   const [audioUrl, setAudioUrl] = useState('');
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const chunks = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const detectRam = async () => {
+      try {
+        let total: number;
+        if (Capacitor.isNativePlatform()) {
+          const result = await DeviceMemory.getTotalRamGb();
+          total = result.totalRamGb;
+        } else {
+          // Chromium reports a privacy-rounded deviceMemory value in GiB.
+          const browserRam = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+          if (typeof browserRam !== 'number') {
+            if (active) { setRamGb(0); setRamChecked(true); }
+            return;
+          }
+          total = browserRam;
+        }
+        if (active) setRamGb(total);
+      } catch {
+        if (active) setRamGb(0);
+      } finally {
+        if (active) setRamChecked(true);
+      }
+    };
+    void detectRam();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -50,6 +86,8 @@ export function HindiVoiceClonePanel() {
   };
 
   const generate = async () => {
+    setStatus('मोबाइल के लिए ऑन-डिवाइस हिंदी मॉडल अभी तैयार किया जा रहा है। मॉडल तैयार होने से पहले कोई लोकल/कंप्यूटर सर्वर इस्तेमाल नहीं होगा।');
+    return;
     if (!sample) { setStatus('पहले अपनी आवाज़ की रिकॉर्डिंग चुनें।'); return; }
     if (!referenceText.trim() || !text.trim()) { setStatus('रिकॉर्डिंग का सही हिंदी पाठ और नया हिंदी वाक्य दोनों भरें।'); return; }
     setBusy(true);
@@ -80,13 +118,23 @@ export function HindiVoiceClonePanel() {
     }
   };
 
+  if (!ramChecked) {
+    return <section className="mb-3 rounded-lg border border-white/10 bg-[#0B0D12] p-3 text-xs text-slate-300">फोन की RAM जाँची जा रही है…</section>;
+  }
+  if (!ramGb || ramGb < 4) {
+    return <section className="mb-3 rounded-lg border border-amber-400/30 bg-amber-950/10 p-3 text-xs text-amber-100">
+      <div className="font-semibold">Voice Clone इस फोन पर उपलब्ध नहीं</div>
+      <p className="mt-1 text-slate-300">फोन की उपलब्ध RAM जानकारी {ramGb ? `${ramGb} GB` : 'नहीं मिली'}। Voice Clone मॉडल केवल 4 GB या अधिक RAM वाले फोन के लिए रखा जाएगा। इस फोन में सामान्य Hindi Text-to-Voice चलता रहेगा; बड़ा Clone मॉडल डाउनलोड नहीं होगा।</p>
+    </section>;
+  }
+
   return (
     <section className="mb-3 space-y-2 rounded-lg border border-emerald-400/30 bg-emerald-950/10 p-3">
       <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
         <Volume2 className="h-4 w-4" /> असली हिंदी Voice Cloning (स्थानीय मॉडल)
       </div>
       <p className="text-[10px] leading-relaxed text-slate-400">
-        केवल हिंदी F5 मॉडल। कोई अंग्रेज़ी TTS मॉडल या Paid API नहीं। पहली बार मॉडल डाउनलोड होगा।
+        केवल हिंदी मॉडल। 4 GB या अधिक RAM वाले फोन के लिए। मॉडल मोबाइल संस्करण तैयार होने पर ही डाउनलोड होगा।
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={recording ? stopRecording : startRecording}
@@ -108,9 +156,9 @@ export function HindiVoiceClonePanel() {
       <textarea value={text} onChange={event => setText(event.target.value)}
         placeholder="अपनी आवाज़ में यह हिंदी वाक्य बुलवाएँ…" rows={2}
         className="w-full rounded border border-white/10 bg-[#13161F] p-2 text-xs text-white placeholder-slate-500" />
-      <button type="button" disabled={busy} onClick={generate}
+      <button type="button" disabled={true} onClick={generate}
         className="w-full rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-        {busy ? 'हिंदी आवाज़ बन रही है…' : 'हिंदी आवाज़ बनाएँ'}
+        {busy ? 'हिंदी आवाज़ बन रही है…' : 'मोबाइल मॉडल तैयार होने की प्रतीक्षा'}
       </button>
       <p className="text-[10px] text-slate-400">{status}</p>
       {audioUrl && <div className="space-y-2">
