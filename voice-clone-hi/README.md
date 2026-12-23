@@ -14,7 +14,7 @@ Chuha AI has two separate voice tools in the Text to Voice section:
 - Phones below 4 GB, and browsers that do not disclose RAM, keep normal Text to Voice and do not download the clone model.
 
 ## Voice Cloner readiness
-The current SPRINGLab Hindi F5 checkpoint is a PyTorch/Safetensors research checkpoint, not a ready-to-run mobile ONNX package. The mobile ONNX model, Vocos decoder, tokenizer parity and reference-audio pipeline still need export and real-device validation.
+The current SPRINGLab Hindi F5 checkpoint is a PyTorch/Safetensors research checkpoint, not a ready-to-run mobile ONNX package. The mobile ONNX model, Vocos decoder, tokenizer parity and reference-audio pipeline still need export and real-device validation. The current tab is only an eligibility/readiness screen: it does not yet record a reference voice or generate cloned audio.
 
 For that reason the Voice Cloner tab currently reports RAM eligibility and model readiness; it does not pretend to generate audio yet. The model must be downloaded on demand after the ONNX bundle is exported, size-checked and tested. It must not be bundled in the APK/AAB.
 
