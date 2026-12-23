@@ -21,6 +21,6 @@ First run fetches the Hindi checkpoint and vocabulary plus the language-independ
 
 Open Chuha AI on the same computer after starting the server. Use a clean 5–15 second voice sample with a matching Devanagari Hindi transcript, then enter the new Hindi text. The UI calls the local service at 127.0.0.1:8765 and plays/downloads the generated WAV.
 
-Important: this is a local companion service on the user's computer. GitHub Pages cannot run Python on its hosting server. The UI and server code are connected, but real audio generation still needs a local installation and end-to-end test. The current UI does not yet insert generated audio into the video timeline.
+Important: this is a local companion service for Windows/Linux computers, not Android Chrome. On a phone, `127.0.0.1` points to the phone itself, so the current web UI cannot reach a server running on a separate computer. GitHub Pages cannot run Python on its hosting server. Android support requires a separate Android-compatible local inference app/service or an HTTPS-hosted inference server. The UI and server code are connected, but real audio generation still needs a local installation and end-to-end test. The current UI does not yet insert generated audio into the video timeline.
 
 Attribution: Hindi checkpoint by SPRING Lab, IIT Madras (CC-BY-4.0); F5-TTS inference implementation (MIT).
