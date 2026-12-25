@@ -1,4 +1,4 @@
-import type { Locale, EqPreset } from '../types/studio';
+import type { Locale, EqPreset } from './studio';
 
 export const DEFAULT_SCRIPT_HINGLISH = `Namaste dosto! Aaj ke is video mein hum seekhenge ki bina kisi mehenge mic ya paid software ke, apni voiceover audio ko bilkul studio jaisa clean aur crisp kaise banayein.
 
