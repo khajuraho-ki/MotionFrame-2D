@@ -63,7 +63,7 @@ export async function cloneHindiVoice(options: {
   profile: HindiVoiceProfile;
   serverUrl?: string;
   onProgress: (progress: HindiCloneProgress) => void;
-}): Promise<{ blob: Blob; durationSec: number }> {
+}): Promise<{ blob: Blob; durationSec: number; waveformPeaks: number[] }> {
   const profile = await buildSvaraProfile(options.profile);
   const mode: CloudMode = options.serverUrl?.trim() ? 'custom' : 'public-chatterbox';
   const result = await generateVoiceOnCloud({
@@ -76,5 +76,5 @@ export async function cloneHindiVoice(options: {
     mastering: DEFAULT_MASTERING,
     onProgress: (event) => options.onProgress(toPanelProgress(event)),
   });
-  return { blob: result.wavBlob, durationSec: result.durationSec };
+  return { blob: result.wavBlob, durationSec: result.durationSec, waveformPeaks: result.waveformPeaks };
 }
