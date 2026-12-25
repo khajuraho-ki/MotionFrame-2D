@@ -191,7 +191,7 @@ async function stitchBuffers(buffers: AudioBuffer[], pauseMs = 280): Promise<Blo
 async function cloneChunk(
   client: Client,
   text: string,
-  lang: 'hi' | 'en',
+  lang: 'hi',
   refFile: File,
   expressiveness: number,
   origin?: string,
@@ -260,7 +260,7 @@ export async function generateVoiceOnCloud(options: {
     profile,
     mode,
     customUrl,
-    languageOverride = 'auto',
+    languageOverride = 'hi',
     expressiveness,
     mastering,
     onProgress,
@@ -336,7 +336,7 @@ export async function generateVoiceOnCloud(options: {
 
 /**
  * Single ready-to-run cell for Google Colab (Free T4 GPU) or Kaggle (30 hrs/week free GPU).
- * Zero API keys, zero tokens, zero downloads on mobile, supports Hindi & English!
+ * Zero API keys, zero tokens, zero downloads on mobile, Hindi-only output!
  */
 export function getFreeCloudServerPython(): string {
   return `# Svara Studio — FREE Unlimited Cloud Voice Clone Server (Hindi only)
@@ -378,7 +378,7 @@ def generate_tts_audio(
 with gr.Blocks(title="Svara Studio Free Cloud Voice Clone") as demo:
     gr.Markdown("## Svara Studio Cloud Server Running! Copy the gradio.live link below.")
     text_in = gr.Textbox(label="Text")
-    lang_in = gr.Dropdown(["hi", "en"], value="hi", label="Language")
+    lang_in = gr.Dropdown(["hi"], value="hi", label="Language")
     ref_in = gr.Audio(type="filepath", label="Reference Voice")
     exag_in = gr.Slider(0.0, 1.0, value=0.5, label="Exaggeration")
     temp_in = gr.Slider(0.1, 1.5, value=0.75, label="Temperature")
