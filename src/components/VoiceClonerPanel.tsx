@@ -12,6 +12,8 @@ import {
   FileDown,
 } from 'lucide-react';
 import { cloneHindiVoice, type HindiCloneProgress } from '../engine/voiceCloneEngine';
+import { LiveMicVisualizer } from './voice-clone/LiveMicVisualizer';
+import { WaveformView } from './voice-clone/WaveformView';
 import {
   analyzeVoiceAudio,
   triggerDownload,
@@ -43,12 +45,14 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
     try { return localStorage.getItem(SERVER_URL_KEY) || ''; } catch { return ''; }
   });
   const [recording, setRecording] = useState(false);
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<HindiCloneProgress | null>(null);
   const [error, setError] = useState('');
   const [output, setOutput] = useState<Blob | null>(null);
   const [outputDuration, setOutputDuration] = useState(0);
+  const [outputPeaks, setOutputPeaks] = useState<number[]>([]);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const stream = useRef<MediaStream | null>(null);
@@ -104,6 +108,7 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
       });
       stream.current = audioStream;
+      setActiveStream(audioStream);
       chunks.current = [];
       const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
@@ -120,6 +125,7 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
         const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || 'audio/webm' });
         audioStream.getTracks().forEach((track) => track.stop());
         stream.current = null;
+        setActiveStream(null);
         setRecording(false);
         try {
           await saveSample(blob);
@@ -170,6 +176,7 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
       });
       setOutput(result.blob);
       setOutputDuration(result.durationSec);
+      setOutputPeaks(result.waveformPeaks);
       setProgress({ message: 'हिंदी क्लोन आवाज़ तैयार है।' });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Voice cloning विफल हुआ।');
@@ -231,6 +238,7 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
           <input id="mf-clone-audio-file" hidden type="file" accept="audio/*"
             onChange={(e) => { void importFile(e.target.files?.[0]); e.currentTarget.value = ''; }} />
         </div>
+        {recording && <div className="mt-3 rounded-md bg-[#13161F] p-2"><LiveMicVisualizer stream={activeStream} active dark height={56} /></div>}
         {recording && (
           <button type="button" onClick={stop}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 py-2 text-xs text-rose-300">
@@ -291,6 +299,7 @@ export function VoiceClonerPanel({ sceneId, onApply }: Props) {
 
       {output && (
         <div className="space-y-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+          <WaveformView peaks={outputPeaks} dark height={46} accentColor="#FF5A36" />
           <p className="text-xs font-medium text-emerald-300">
             <Check className="mr-1 inline h-3.5 w-3.5" /> क्लोन आवाज़ तैयार है · {outputDuration.toFixed(1)} सेकंड
           </p>
